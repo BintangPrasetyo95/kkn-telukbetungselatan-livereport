@@ -44,3 +44,33 @@ A reusable Instagram Story (1080x1920, 9:16) template for "live report" posts fr
 - The exact export library and a Safari/iOS-safe way to save the image.
 - Final copy for the sample content.
 - Tuning the blur values so the glass looks the same in the PNG as on screen.
+
+---
+
+# Addendum 2026-12-13: "Frame" layout (new default)
+
+Source: the user's reference `image.png` (a frame-style live-report overlay from another KKN: big photo window inside a solid border, LIVE/REPORT stickers with a mic top-left, logo pill top-right, sparkles / dot grids / swirl lines, sound-wave and wave at the bottom, two stacked plates bottom-right). The user asked for the same look "but with glassmorphism", in jade, for KKN TBS 2027. The reference's own logos and wording (another campus) are NOT reused.
+
+## Intent
+A fourth layout, `frame`, becomes the default. `photo`, `announcement` and `stats` stay as alternatives.
+
+## Layout (1080x1920; text stays inside the existing safe zone y 250..1580, x 60..1020)
+- `.bg`: full-bleed photo (cover), or the jade gradient when there is no photo. A decor layer (SVG) sits above it: sparkles, dot grids, thin swirl outlines in the top band, and a mint sound-wave strip plus a soft wave shape in the bottom band. Decoration may sit in the Instagram UI zones; text may not.
+- Frame = four frosted jade glass bands (`.glass.band`: top, bottom, left, right) around a photo window x 90..990, y 250..1400. The window shows the photo crisp. The bands show it blurred and jade-tinted. Square window corners, as in the reference.
+- Top-left (y >= 262): two tilted glass stickers "LIVE" over "REPORT" with a small mic icon, overlapping the window's top-left corner.
+- Top-right (y >= 270): a glass pill with two round logo chips. Logos are baked in from `assets/logos/logo-1.png` and `logo-2.png` (the user's own files, supplied 2026-12-13). Replacing those two files replaces the logos. No upload UI.
+- Inside the window bottom: one glass strip with the program eyebrow and date, the title (2 lines max), the caption (2 lines max) and small chips for time and "Hari ke-N". Omitted entirely when all of those are empty.
+- Bottom-right plates, right edge x=1020, y <= 1580: plate 1 (strong glass) = constant `KKN TBS 2027`; plate 2 (light glass) = location, single line with ellipsis, omitted when empty.
+
+## Constraints
+- Every glass element is a `.glass`, `.pill` or `.tag` element so the existing export frost mechanism covers it. The exported PNG must keep the blur, and the band/window contrast, as in the preview.
+- Decor is static inline SVG built with createElementNS from static strings. User text still goes in via textContent only.
+- Logo images are same-origin, so export can inline them.
+- No new form fields. The dropdown gets "Frame" as the first, default option.
+
+## Known risk
+The supplied logos are tiny (24x23 and 18x23 px). At roughly 100 px they will look soft. Replace `assets/logos/*.png` with files of 256 px or more for a crisp result. They have no alpha channel, so they sit inside white round chips.
+
+## Decisions made by me (not the user's)
+- Window is portrait 900x1150 so phone photos fit; the top 250 px band holds decoration only.
+- Plate 1 is the fixed group name (as in the reference); the report title lives in the photo strip.
