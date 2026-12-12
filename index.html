@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KKN Live Report</title>
+  <link rel="stylesheet" href="css/story.css">
+  <style>html, body { margin: 0; }</style>
+</head>
+<body>
+  <div id="story"></div>
+  <script type="module">
+    import { renderStory } from './js/render.js';
+    import { defaultReport } from './js/model.js';
+    const root = document.getElementById('story');
+    window.__render = (report) => renderStory(root, report);
+    renderStory(root, defaultReport(new Date()));
+  </script>
+</body>
+</html>
