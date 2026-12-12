@@ -2,6 +2,9 @@
 // All user text goes in via textContent; never innerHTML.
 import { infoChips, cleanStats } from './model.js';
 
+/** Fixed brand tag in the top row; the editable program label lives in the card. */
+const TAG_TEXT = 'KKN TBS 2027';
+
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Stroke icons, 24x24 viewBox. Paths are static strings, never user input. */
@@ -57,8 +60,7 @@ function buildTop(report) {
   pill.appendChild(el('span', 'dot'));
   pill.appendChild(document.createTextNode('LIVE'));
   top.appendChild(pill);
-  const tag = clean(report.program);
-  if (tag) top.appendChild(el('div', 'tag', tag));
+  top.appendChild(el('div', 'tag', TAG_TEXT));
   return top;
 }
 
@@ -103,11 +105,16 @@ export function renderStory(root, report) {
   root.appendChild(buildBg({ ...report, layout }));
   root.appendChild(buildTop(report));
 
-  const stage = el('div', 'stage');
   const card = el('div', 'glass card');
 
+  const program = clean(report.program);
   const date = clean(report.dateText);
-  if (date) card.appendChild(el('div', 'program', date));
+  if (program || date) {
+    const eyebrow = el('div', 'eyebrow');
+    if (program) eyebrow.appendChild(el('div', 'program', program));
+    if (date) eyebrow.appendChild(el('div', 'date', date));
+    card.appendChild(eyebrow);
+  }
 
   const title = clean(report.title);
   if (title) card.appendChild(el('div', 'title', title));
@@ -123,6 +130,9 @@ export function renderStory(root, report) {
   const chips = buildChips(report);
   if (chips) card.appendChild(chips);
 
+  // No empty glass card when there is nothing to put in it.
+  if (!card.hasChildNodes()) return;
+  const stage = el('div', 'stage');
   stage.appendChild(card);
   root.appendChild(stage);
 }

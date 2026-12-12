@@ -97,11 +97,47 @@ test('photo card is bottom-anchored at y=1580', async () => {
   assert.equal(Math.round(bottom), 1580);
 });
 
-test('no photo: bg falls back to a gradient and title is visible', async () => {
-  await render({ ...defaultReport(new Date(2026, 11, 13)), layout: 'photo', photoUrl: null });
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+test('no photo: bg is a gradient with no img; with a photo the img exists', async () => {
+  const base = { ...defaultReport(new Date(2026, 11, 13)), layout: 'photo' };
+  await render({ ...base, photoUrl: null });
   const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#story .bg')).backgroundImage);
   assert.match(bg, /gradient/);
+  assert.equal(await page.locator('#story .bg img').count(), 0);
   assert.equal(await page.locator('#story .title').isVisible(), true);
+
+  await render({ ...base, photoUrl: PIXEL });
+  assert.equal(await page.locator('#story .bg img').count(), 1);
+  assert.equal(await page.locator('#story .bg img').getAttribute('src'), PIXEL);
+  assert.equal(await page.locator('#story .title').isVisible(), true);
+});
+
+test('tag is constant; program label lives in the card and does not change the tag', async () => {
+  const base = defaultReport(new Date(2026, 11, 13));
+  assert.equal(base.program, 'Program Kerja');
+  for (const layout of ['photo', 'announcement', 'stats']) {
+    await render({ ...base, layout, program: 'Program Kerja · Posyandu' });
+    assert.equal(await page.locator('#story .tag').textContent(), 'KKN TBS 2027');
+    assert.equal(await page.locator('#story .program').textContent(), 'Program Kerja · Posyandu');
+    assert.equal(await page.locator('#story .date').textContent(), base.dateText);
+    await render({ ...base, layout, program: 'Lain' });
+    assert.equal(await page.locator('#story .tag').textContent(), 'KKN TBS 2027');
+  }
+  await render({ ...base, program: '', dateText: '' });
+  assert.equal(await page.locator('#story .program').count(), 0);
+  assert.equal(await page.locator('#story .date').count(), 0);
+  assert.equal(await page.locator('#story .eyebrow').count(), 0);
+  assert.equal(await page.locator('#story .tag').textContent(), 'KKN TBS 2027');
+});
+
+test('nothing to show: no empty glass card', async () => {
+  const empty = { ...defaultReport(new Date(2026, 11, 13)), program: '', title: '', caption: '', location: '', time: '', dayNo: null, dateText: '', stats: [] };
+  for (const layout of ['photo', 'announcement', 'stats']) {
+    await render({ ...empty, layout });
+    assert.equal(await page.locator('#story .glass').count(), 0, layout);
+    assert.equal(await page.locator('#story .pill').count(), 1, layout);
+  }
 });
 
 test('empty fields: no chips, no caption, no undefined/null', async () => {

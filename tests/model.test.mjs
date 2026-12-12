@@ -19,6 +19,7 @@ test('defaultReport', () => {
   assert.equal(r.photoUrl, null);
   assert.equal(r.dateText, formatDateID(now));
   assert.equal(r.dayNo, null);
+  assert.equal(r.program, 'Program Kerja');
   assert.ok(Array.isArray(r.stats));
 });
 

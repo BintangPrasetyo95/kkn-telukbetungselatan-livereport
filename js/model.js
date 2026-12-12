@@ -21,7 +21,7 @@ export function formatDateID(d) {
 export function defaultReport(now) {
   return {
     layout: 'photo',
-    program: 'KKN TBS 2027',
+    program: 'Program Kerja',
     title: 'Gotong Royong Bersama Warga',
     caption: 'Hari ini kami membersihkan saluran air dan mengecat balai warga bersama masyarakat.',
     location: '',
