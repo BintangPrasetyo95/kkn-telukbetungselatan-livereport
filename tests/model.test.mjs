@@ -15,7 +15,7 @@ test('formatDateID uses Indonesian month names', () => {
 
 test('defaultReport', () => {
   const r = defaultReport(now);
-  assert.equal(r.layout, 'photo');
+  assert.equal(r.layout, 'frame');
   assert.equal(r.photoUrl, null);
   assert.equal(r.dateText, formatDateID(now));
   assert.equal(r.dayNo, null);

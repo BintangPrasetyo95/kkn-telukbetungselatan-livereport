@@ -86,7 +86,7 @@ for (const layout of ['photo', 'announcement', 'stats']) {
 }
 
 test('safe zone: unbroken long words do not overflow', async () => {
-  for (const layout of ['photo', 'announcement', 'stats']) {
+  for (const layout of ['frame', 'photo', 'announcement', 'stats']) {
     await render({ ...worst(layout), title: 'A'.repeat(200), caption: 'b'.repeat(400), location: 'c'.repeat(100) });
     for (const b of await textBoxes(page)) {
       assert.ok(b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580, `${layout} ${b.cls} ${JSON.stringify(b)}`);
@@ -127,7 +127,7 @@ test('tag is constant; program label lives in the card and does not change the t
     await render({ ...base, layout, program: 'Lain' });
     assert.equal(await page.locator('#story .tag').textContent(), 'KKN TBS 2027');
   }
-  await render({ ...base, program: '', dateText: '' });
+  await render({ ...base, layout: 'photo', program: '', dateText: '' });
   assert.equal(await page.locator('#story .program').count(), 0);
   assert.equal(await page.locator('#story .date').count(), 0);
   assert.equal(await page.locator('#story .eyebrow').count(), 0);
@@ -144,7 +144,7 @@ test('nothing to show: no empty glass card', async () => {
 });
 
 test('empty fields: no chips, no caption, no undefined/null', async () => {
-  await render({ ...defaultReport(new Date(2026, 11, 13)), title: 'Hanya judul', caption: '', location: '', time: '', dayNo: null });
+  await render({ ...defaultReport(new Date(2026, 11, 13)), layout: 'photo', title: 'Hanya judul', caption: '', location: '', time: '', dayNo: null });
   assert.equal(await page.locator('#story .chips').count(), 0);
   assert.equal(await page.locator('#story .caption').count(), 0);
   const text = await page.evaluate(() => document.getElementById('story').innerText);
@@ -206,6 +206,10 @@ test('screenshots of each layout (visual check, written to tests/out)', async ()
   await fs.mkdir(new URL('./out/', import.meta.url), { recursive: true });
   const sample = { ...defaultReport(new Date(2026, 11, 13)), location: 'Kota Karang', time: '09.30 WIB', dayNo: 12 };
   const shots = {
+    frame: { ...sample, layout: 'frame', photoUrl },
+    'frame-nophoto': { ...sample, layout: 'frame' },
+    'frame-worst': { ...worst('frame'), photoUrl },
+    'frame-empty': { ...sample, layout: 'frame', title: '', caption: '', location: '', time: '', dayNo: null, dateText: '', photoUrl },
     photo: { ...sample, layout: 'photo', photoUrl },
     'photo-nophoto': { ...sample, layout: 'photo' },
     'photo-worst': { ...worst('photo'), photoUrl },
@@ -220,6 +224,264 @@ test('screenshots of each layout (visual check, written to tests/out)', async ()
   }
 });
 
+// ---------- frame layout ----------
+
+const frameReport = (over = {}) => ({
+  ...defaultReport(new Date(2026, 11, 13)), layout: 'frame', location: 'Kota Karang', time: '09.30 WIB', dayNo: 12, ...over,
+});
+const boxOf = (sel) => page.evaluate((q) => {
+  const r = document.querySelector('#story ' + q).getBoundingClientRect();
+  return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+}, sel);
+const overlaps = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+
+test('frame: structure, constant texts and logos', async () => {
+  const report = frameReport();
+  await render(report);
+  assert.equal(await page.evaluate(() => document.getElementById('story').dataset.layout), 'frame');
+  assert.equal(await page.locator('#story .band').count(), 4);
+  assert.equal(await page.locator('#story .glass.band').count(), 4);
+  assert.equal(await page.locator('#story .window').count(), 1);
+  assert.equal(await page.locator('#story svg.decor').count(), 1);
+  assert.equal(await page.getAttribute('#story .decor', 'aria-hidden'), 'true');
+  assert.equal(await page.locator('#story .sticker').count(), 2);
+  assert.equal(await page.locator('#story .sticker-live').textContent(), 'LIVE');
+  assert.equal(await page.locator('#story .sticker-report').textContent(), 'REPORT');
+  assert.equal(await page.locator('#story .plate-1').textContent(), 'KKN TBS 2027');
+  assert.equal(await page.locator('#story .plate-2').textContent(), report.location);
+  assert.equal(await page.locator('#story .glass.plate-1').count(), 1);
+  assert.equal(await page.locator('#story .glass.plate-2').count(), 1);
+  assert.equal(await page.locator('#story .glass.logos').count(), 1);
+  assert.equal(await page.locator('#story .glass.strip').count(), 1);
+  assert.equal(await page.locator('#story .logos .logo').count(), 2);
+  // the old top row does not exist in the frame layout
+  for (const sel of ['.top', '.pill', '.tag', '.stage', '.card']) assert.equal(await page.locator('#story ' + sel).count(), 0, sel);
+  // strip holds eyebrow, title, caption and the time / day chips (location lives in plate 2)
+  assert.equal(await page.locator('#story .strip .title').textContent(), report.title);
+  assert.equal(await page.locator('#story .strip .caption').textContent(), report.caption);
+  assert.deepEqual(await page.locator('#story .strip .chip-text').allTextContents(), ['09.30 WIB', 'Hari ke-12']);
+  assert.equal(await page.locator('#story .strip .program').textContent(), report.program);
+  assert.equal(await page.locator('#story .strip .date').textContent(), report.dateText);
+
+  const near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg}: ${a} vs ${b}`);
+  const bands = await page.evaluate(() => [...document.querySelectorAll('#story .band')].map((e) => {
+    const r = e.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  }));
+  const win = await boxOf('.window');
+  near(win.left, 90, 'window left'); near(win.top, 250, 'window top'); near(win.right, 990, 'window right'); near(win.bottom, 1400, 'window bottom');
+  const has = (f) => bands.some(f);
+  assert.ok(has((b) => b.left <= 0.5 && b.top <= 0.5 && b.right >= 1079.5 && Math.abs(b.bottom - 250) <= 1), 'top band 0..250');
+  assert.ok(has((b) => b.left <= 0.5 && b.right >= 1079.5 && Math.abs(b.top - 1400) <= 1 && b.bottom >= 1919.5), 'bottom band 1400..1920');
+  assert.ok(has((b) => b.left <= 0.5 && Math.abs(b.right - 90) <= 1 && b.top <= 250.5 && b.bottom >= 1399.5), 'left band 0..90');
+  assert.ok(has((b) => Math.abs(b.left - 990) <= 1 && b.right >= 1079.5 && b.top <= 250.5 && b.bottom >= 1399.5), 'right band 990..1080');
+  // bands never cover the window
+  for (const b of bands) assert.ok(!overlaps(b, win), `band ${JSON.stringify(b)} overlaps the window`);
+
+  // placement limits from the spec
+  assert.ok((await boxOf('.sticker-live')).top >= 262, 'LIVE sticker top');
+  assert.ok((await boxOf('.sticker-report')).top >= 262, 'REPORT sticker top');
+  assert.ok((await boxOf('.logos')).top >= 270, 'logo pill top');
+  for (const sel of ['.plate-1', '.plate-2']) {
+    const b = await boxOf(sel);
+    assert.ok(b.bottom <= 1580.5 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
+  }
+  assert.ok(Math.abs((await boxOf('.plate-1')).right - 1020) <= 1 && Math.abs((await boxOf('.plate-2')).right - 1020) <= 1, 'plates end at x=1020');
+  const rot = await page.evaluate(() => ['.sticker-live', '.sticker-report'].map((s) => getComputedStyle(document.querySelector('#story ' + s)).transform));
+  assert.ok(rot.every((t) => t && t !== 'none'), `stickers are tilted: ${rot}`);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#story .sticker-live')).fontWeight), '900');
+});
+
+test('frame: safe zone and no overlaps with worst-case content', async () => {
+  for (const photoUrl of [null, PIXEL]) {
+    await render({ ...worst('frame'), photoUrl, dateText: 'Senin, 13 Desember 2026 pukul sekian '.repeat(6).slice(0, 200) });
+    const boxes = await textBoxes(page);
+    assert.ok(boxes.length >= 8, `expected many text boxes, got ${boxes.length}`);
+    for (const b of boxes) {
+      const where = `${b.cls} "${b.text}" ${JSON.stringify(b)}`;
+      assert.ok(b.top >= 250 && b.bottom <= 1580 && b.left >= 60 && b.right <= 1020, `text inside safe zone: ${where}`);
+    }
+    for (const sel of ['.plate-1', '.plate-2']) {
+      const b = await boxOf(sel);
+      assert.ok(b.bottom <= 1580.5 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
+    }
+    const strip = await boxOf('.strip');
+    assert.ok(strip.left >= 90 && strip.right <= 990 && strip.top >= 250 && strip.bottom <= 1400, `strip inside the window ${JSON.stringify(strip)}`);
+    const items = {
+      strip, plate1: await boxOf('.plate-1'), plate2: await boxOf('.plate-2'),
+      live: await boxOf('.sticker-live'), report: await boxOf('.sticker-report'), logos: await boxOf('.logos'),
+    };
+    const pairs = [['strip', 'plate1'], ['strip', 'plate2'], ['plate1', 'plate2'], ['strip', 'live'], ['strip', 'report'], ['plate1', 'live'], ['plate1', 'report'],
+      ['plate2', 'live'], ['plate2', 'report'], ['logos', 'live'], ['logos', 'report'], ['logos', 'strip'], ['logos', 'plate1'], ['logos', 'plate2']];
+    for (const [a, b] of pairs) assert.ok(!overlaps(items[a], items[b]), `${a} overlaps ${b}: ${JSON.stringify([items[a], items[b]])}`);
+  }
+});
+
+test('frame: empty fields give no strip, no plate 2, no undefined/null', async () => {
+  await render(frameReport({ title: '', caption: '', location: '', time: '', dayNo: null, dateText: '' }));
+  assert.equal(await page.locator('#story .strip').count(), 0);
+  assert.equal(await page.locator('#story .plate-2').count(), 0);
+  assert.equal(await page.locator('#story .plate-1').count(), 1);
+  assert.equal(await page.locator('#story .sticker').count(), 2);
+  assert.equal(await page.locator('#story .band').count(), 4);
+  assert.doesNotMatch(await page.evaluate(() => document.getElementById('story').innerText), /undefined|null/);
+  // whitespace-only counts as empty
+  await render(frameReport({ title: '  ', caption: ' ', location: '   ', time: ' ', dayNo: null, dateText: ' ', program: ' ' }));
+  assert.equal(await page.locator('#story .strip').count(), 0);
+  assert.equal(await page.locator('#story .plate-2').count(), 0);
+  // a lone title is enough for a strip, without empty eyebrow, caption or chips
+  await render(frameReport({ title: 'Hanya judul', caption: '', location: '', time: '', dayNo: null, dateText: '', program: '' }));
+  assert.equal(await page.locator('#story .strip').count(), 1);
+  assert.equal(await page.locator('#story .strip .title').textContent(), 'Hanya judul');
+  for (const sel of ['.eyebrow', '.caption', '.chips']) assert.equal(await page.locator('#story .strip ' + sel).count(), 0, sel);
+  assert.doesNotMatch(await page.evaluate(() => document.getElementById('story').innerText), /undefined|null/);
+});
+
+test('frame: photo fills .bg (cover, EXIF-aware); no photo shows the jade gradient and a legible strip', async () => {
+  await render(frameReport({ photoUrl: null }));
+  assert.equal(await page.locator('#story .bg img').count(), 0);
+  assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('#story .bg')).backgroundImage), /gradient/);
+  assert.equal(await page.locator('#story .strip .title').isVisible(), true);
+  assert.equal(await page.locator('#story .plate-1').isVisible(), true);
+  await render(frameReport({ photoUrl: PIXEL }));
+  assert.equal(await page.locator('#story .bg img').count(), 1);
+  assert.equal(await page.locator('#story .bg img').getAttribute('src'), PIXEL);
+  const css = await page.evaluate(() => {
+    const cs = getComputedStyle(document.querySelector('#story .bg img'));
+    return { fit: cs.objectFit, orient: cs.imageOrientation };
+  });
+  assert.equal(css.fit, 'cover');
+  assert.equal(css.orient, 'from-image');
+});
+
+test('frame: glass is keyed to the export frost selectors and the bands are tinted heavier than the strip', async () => {
+  await render(frameReport({ photoUrl: PIXEL }));
+  const info = await page.evaluate(() => {
+    const alpha = (el) => {
+      // alpha of the flat jade tint layer is part of background-color
+      const m = /rgba?\(([^)]+)\)/.exec(getComputedStyle(el).backgroundColor);
+      return m ? Number(m[1].split(',')[3] ?? 1) : 0;
+    };
+    const blur = (sel) => { const cs = getComputedStyle(document.querySelector('#story ' + sel)); return cs.backdropFilter || cs.webkitBackdropFilter; };
+    return { band: alpha(document.querySelector('#story .band')), strip: alpha(document.querySelector('#story .strip')), bandBlur: blur('.band'), stripBlur: blur('.strip'), logosBlur: blur('.logos'), plate1Blur: blur('.plate-1'), plate2Blur: blur('.plate-2') };
+  });
+  assert.ok(info.band > info.strip, `bands more opaque than strip: ${JSON.stringify(info)}`);
+  for (const k of ['bandBlur', 'stripBlur', 'logosBlur', 'plate1Blur', 'plate2Blur']) assert.match(info[k], /blur/, k);
+});
+
+test('frame: logos load into white round chips; a failed logo file hides its chip and keeps the photo', async () => {
+  // normal: both logo files load, contained inside a white round chip
+  await withEditor({}, async (p) => {
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    const chip = await p.evaluate(() => {
+      const el = document.querySelector('#story .logo');
+      const cs = getComputedStyle(el);
+      const img = getComputedStyle(el.querySelector('img'));
+      return { bg: cs.backgroundColor, radius: cs.borderRadius, fit: img.objectFit, w: parseFloat(cs.width), h: parseFloat(cs.height) };
+    });
+    assert.match(chip.bg, /rgb\(255, 255, 255\)/);
+    assert.equal(chip.fit, 'contain');
+    assert.ok(Math.abs(chip.w - chip.h) < 1 && chip.w >= 80, `chip is a circle: ${JSON.stringify(chip)}`);
+    assert.ok(parseFloat(chip.radius) >= chip.w / 2 - 1 || chip.radius.includes('%'), `round: ${chip.radius}`);
+  });
+
+  // both logo files fail, and a photo is loaded: no chip, no broken icon, layout unchanged, photo kept
+  const jpeg = await makeJpeg(600, 800);
+  let reference;
+  await withEditor({}, async (p) => {
+    await p.waitForSelector('#story .logo img');
+    reference = await p.evaluate(() => ['.band', '.plate', '.sticker', '.strip', '.window'].map((s) => [...document.querySelectorAll('#story ' + s)].map((e) => {
+      const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+    })));
+  });
+  await withEditor({
+    setup: async (context) => { await context.route('**/assets/logos/*', (route) => route.abort()); },
+  }, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    await p.waitForFunction(() => [...document.querySelectorAll('#story .logo')].every((c) => c.offsetParent === null) );
+    await p.waitForTimeout(300);
+    const state = await p.evaluate(() => ({
+      visibleChips: [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length,
+      brokenVisible: [...document.querySelectorAll('#story img')].filter((i) => i.offsetParent !== null && i.complete && i.naturalWidth === 0).length,
+      photo: document.querySelectorAll('#story .bg img').length,
+      photoOk: document.querySelector('#story .bg img')?.naturalWidth > 0,
+      layout: ['.band', '.plate', '.sticker', '.strip', '.window'].map((s) => [...document.querySelectorAll('#story ' + s)].map((e) => {
+        const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+      })),
+    }));
+    assert.equal(state.visibleChips, 0, 'failed logo chips are hidden');
+    assert.equal(state.brokenVisible, 0, 'no broken image icon');
+    assert.equal(state.photo, 1, 'a logo failure must not clear the user photo');
+    assert.equal(state.photoOk, true);
+    assert.equal(await p.locator('#error').isVisible(), false, 'no photo error shown');
+    assert.deepEqual(state.layout, reference, 'rest of the layout is unchanged');
+    // editing re-renders: the chips stay hidden
+    await p.fill('[name=title]', 'Judul lain');
+    await p.waitForTimeout(200);
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length), 0);
+    assert.equal(await p.locator('#story .bg img').count(), 1);
+    // export still works without the logos
+    const { buf } = await exportViaButton(p);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+  });
+});
+
+test('editor: frame export keeps blurred bands, a crisp window, decor and logos at 1080x1920', async () => {
+  const stripes = await makeJpeg(1200, 1600, 'stripes');
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 's.jpg', mimeType: 'image/jpeg', buffer: stripes });
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    assert.equal(await p.getAttribute('#story', 'data-layout'), 'frame');
+    const { buf } = await exportViaButton(p);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    const r = await p.evaluate(async ({ b64 }) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const c = document.createElement('canvas');
+      c.width = bmp.width; c.height = bmp.height;
+      const g = c.getContext('2d');
+      g.drawImage(bmp, 0, 0);
+      const step = (x0, y0, x1, y1) => {
+        const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+        const w = x1 - x0; let sum = 0; let n = 0;
+        for (let y = 0; y < y1 - y0; y++) for (let x = 1; x < w; x++) { const i = (y * w + x) * 4; sum += Math.abs(d[i + 1] - d[i - 3]); n++; }
+        return sum / n;
+      };
+      const story = document.getElementById('story').getBoundingClientRect();
+      const k = 1080 / story.width;
+      const chips = [...document.querySelectorAll('#story .logo')].map((e) => {
+        const b = e.getBoundingClientRect();
+        const x = Math.round((b.left - story.left) * k + 6); const y = Math.round((b.top - story.top + b.height / 2) * k);
+        const px = g.getImageData(x, y, 1, 1).data;
+        return [px[0], px[1], px[2]];
+      });
+      const bright = (x0, y0, x1, y1) => {
+        const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data; let n = 0;
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 170 && d[i + 1] > 215 && d[i + 2] > 195) n++;
+        return n;
+      };
+      return {
+        window: step(250, 560, 800, 620),
+        top: step(450, 120, 640, 220),
+        left: step(8, 600, 82, 700),
+        right: step(996, 600, 1072, 700),
+        bottom: step(100, 1410, 440, 1450),
+        chips,
+        bars: bright(24, 1690, 440, 1890),
+      };
+    }, { b64: buf.toString('base64') });
+    assert.ok(r.window > 6, `window is crisp: ${JSON.stringify(r)}`);
+    for (const k of ['top', 'left', 'right', 'bottom']) assert.ok(r[k] < r.window / 4, `${k} band is blurred in the PNG: ${JSON.stringify(r)}`);
+    assert.equal(r.chips.length, 2);
+    for (const px of r.chips) assert.ok(px.every((v) => v > 225), `logo chip is white in the PNG: ${JSON.stringify(r.chips)}`);
+    assert.ok(r.bars > 300, `sound-wave decor is in the PNG: ${r.bars}`);
+  });
+});
+
 // ---------- clamped text is never cut mid-line ----------
 
 test('clamped text never shrinks below its line clamp (worst-case content, every layout)', async () => {
@@ -230,7 +492,7 @@ test('clamped text never shrinks below its line clamp (worst-case content, every
     { label: 'Titik kegiatan yang sudah dikunjungi', value: '3' },
     { label: 'Sesi yang berlangsung sepanjang hari', value: '12' },
   ];
-  for (const layout of ['photo', 'announcement', 'stats']) {
+  for (const layout of ['frame', 'photo', 'announcement', 'stats']) {
     for (const statsOn of [stats, stats.slice(0, 2)]) {
       await render({
         ...defaultReport(new Date(2026, 11, 13)),
@@ -252,7 +514,7 @@ test('clamped text never shrinks below its line clamp (worst-case content, every
       }));
       assert.ok(rows.length >= 2, `${layout}: clamped elements found`);
       const glass = await page.evaluate(() => {
-        const g = document.querySelector('#story .glass');
+        const g = document.querySelector('#story .card, #story .strip');
         return { sh: g.scrollHeight, ch: g.clientHeight };
       });
       assert.ok(glass.sh <= glass.ch + 1, `${layout}: card content is clipped by the card: ${JSON.stringify(glass)}`);
@@ -273,18 +535,24 @@ test('clamped text never shrinks below its line clamp (worst-case content, every
 
 test('safe zone: very long dateText and program stay inside the card and safe zone', async () => {
   const dates = ['x'.repeat(200), 'Senin, 13 Desember 2026 pukul sekian '.repeat(6).slice(0, 200)];
-  for (const layout of ['photo', 'announcement', 'stats']) {
+  for (const layout of ['frame', 'photo', 'announcement', 'stats']) {
     for (const dateText of dates) {
       for (const program of ['Program Kerja', 'P'.repeat(120)]) {
         await render({ ...worst(layout), program, dateText });
         const glass = await page.evaluate(() => {
-          const r = document.querySelector('#story .glass').getBoundingClientRect();
+          const r = document.querySelector('#story .card, #story .strip').getBoundingClientRect();
           return { left: r.left, right: r.right };
         });
         for (const b of await textBoxes(page)) {
           const where = `${layout} ${b.cls} ${JSON.stringify(b)}`;
           assert.ok(b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580, where);
-          assert.ok(b.left >= glass.left && b.right <= glass.right, `inside card: ${where}`);
+        }
+        const inCard = await page.evaluate(() => [...document.querySelectorAll('#story .card *, #story .strip *')]
+          .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== ''))
+          .map((el) => { const r = el.getBoundingClientRect(); return { cls: el.className, left: r.left, right: r.right }; }));
+        assert.ok(inCard.length >= 3, `${layout}: card text found`);
+        for (const b of inCard) {
+          assert.ok(b.left >= glass.left && b.right <= glass.right, `inside card: ${layout} ${JSON.stringify(b)}`);
         }
         const eyebrow = await page.evaluate(() => {
           const e = document.querySelector('#story .eyebrow').getBoundingClientRect();
@@ -367,6 +635,8 @@ test('editor: prefilled sample copy renders, and edits update live without reloa
   await withEditor({ fixedTime }, async (p) => {
     const def = defaultReport(fixedTime);
     await p.waitForSelector('#story .title');
+    await p.selectOption('#layout', 'photo'); // .tag and the location chip belong to the photo layout
+    await p.waitForSelector('#story[data-layout="photo"] .tag');
     assert.equal(await p.locator('#story .title').textContent(), def.title);
     assert.equal(await p.locator('[name=title]').inputValue(), def.title);
     assert.equal(await p.locator('[name=dateText]').inputValue(), def.dateText);
@@ -407,7 +677,9 @@ test('editor: html in a field renders as literal text', async () => {
 
 test('editor: layout select switches story layout and shows stats inputs only for stats', async () => {
   await withEditor({}, async (p) => {
-    assert.equal(await p.getAttribute('#story', 'data-layout'), 'photo');
+    assert.equal(await p.getAttribute('#story', 'data-layout'), 'frame');
+    assert.equal(await p.locator('#layout').inputValue(), 'frame');
+    assert.deepEqual(await p.locator('#layout option').evaluateAll((os) => os.map((o) => o.value)), ['frame', 'photo', 'announcement', 'stats']);
     for (const n of [1, 2, 3, 4]) {
       assert.equal(await p.locator(`[name=statLabel${n}]`).isVisible(), false, `statLabel${n} hidden`);
       assert.equal(await p.locator(`[name=statValue${n}]`).isVisible(), false, `statValue${n} hidden`);
@@ -553,6 +825,8 @@ test('editor: exported glass keeps its blur (matches the on-screen look)', async
   await withEditor({}, async (p) => {
     await p.setInputFiles('[name=photo]', { name: 's.jpg', mimeType: 'image/jpeg', buffer: stripes });
     await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    await p.selectOption('#layout', 'photo');
+    await p.waitForSelector('#story[data-layout="photo"] .glass.card');
     await p.fill('[name=caption]', '');
     await p.fill('[name=title]', 'Blur');
     const { buf } = await exportViaButton(p);

@@ -1,6 +1,6 @@
 // Pure data logic for the KKN live report story. No DOM access.
 
-/** @typedef {'photo'|'announcement'|'stats'} Layout */
+/** @typedef {'frame'|'photo'|'announcement'|'stats'} Layout */
 /** @typedef {{label: string, value: string}} Stat */
 /** @typedef {{layout: Layout, program: string, title: string, caption: string, location: string, time: string, dayNo: number|null, dateText: string, photoUrl: string|null, stats: Stat[]}} Report */
 /** @typedef {{icon: 'pin'|'clock'|'day', text: string}} Chip */
@@ -20,7 +20,7 @@ export function formatDateID(d) {
 /** @param {Date} now @returns {Report} */
 export function defaultReport(now) {
   return {
-    layout: 'photo',
+    layout: 'frame',
     program: 'Program Kerja',
     title: 'Gotong Royong Bersama Warga',
     caption: 'Hari ini kami membersihkan saluran air dan mengecat balai warga bersama masyarakat.',

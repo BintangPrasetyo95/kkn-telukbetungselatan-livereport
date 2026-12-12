@@ -329,6 +329,212 @@
   color: var(--mint);
 }
 
+/* ---------- frame ----------
+   Four frosted bands around a crisp photo window (x 90..990, y 250..1400), tilted stickers, a logo
+   pill, a photo strip and two plates. Everything is positioned in canvas px. Every blurred element
+   is a .glass so the export frost layer (see below) covers it. The stickers are tilted, and a frost
+   box cannot follow a rotation, so they are tinted flat instead of blurred. */
+#story[data-layout="frame"] .bg::after { background: none; }
+
+#story[data-layout="frame"] .band {
+  position: absolute;
+  width: auto;
+  max-height: none;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 100%),
+    rgba(11, 61, 51, .7);
+  box-shadow: none;
+  -webkit-backdrop-filter: blur(34px) saturate(125%);
+  backdrop-filter: blur(34px) saturate(125%);
+}
+#story[data-layout="frame"] .band-top { left: 0; top: 0; width: 1080px; height: 250px; }
+#story[data-layout="frame"] .band-bottom { left: 0; top: 1400px; width: 1080px; height: 520px; }
+#story[data-layout="frame"] .band-left { left: 0; top: 250px; width: 90px; height: 1150px; }
+#story[data-layout="frame"] .band-right { left: 990px; top: 250px; width: 90px; height: 1150px; }
+
+/* the window itself is empty: the photo shows through. Only its edge is drawn. */
+#story[data-layout="frame"] .window {
+  position: absolute;
+  left: 90px;
+  top: 250px;
+  width: 900px;
+  height: 1150px;
+  border: 2px solid rgba(255, 255, 255, .55);
+  box-shadow: 0 0 46px rgba(var(--ink-shadow), .4);
+  pointer-events: none;
+}
+#story .decor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1080px;
+  height: 1920px;
+  pointer-events: none;
+}
+
+/* stickers: LIVE light, REPORT deep jade */
+#story .sticker {
+  position: absolute;
+  white-space: nowrap;
+  font-weight: 900;
+  line-height: 1;
+  text-shadow: none;
+  border-radius: 10px;
+}
+#story .sticker-live {
+  left: 70px;
+  top: 292px;
+  padding: 20px 40px 22px;
+  font-size: 80px;
+  letter-spacing: .06em;
+  color: var(--jade-deep);
+  background: linear-gradient(135deg, rgba(255, 255, 255, .93) 0%, rgba(200, 247, 230, .8) 100%);
+  border: 1px solid rgba(255, 255, 255, .75);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .95), 0 16px 36px rgba(var(--ink-shadow), .34);
+  transform: rotate(-3deg);
+}
+#story .sticker-report {
+  left: 84px;
+  top: 418px;
+  padding: 15px 36px 17px;
+  font-size: 58px;
+  letter-spacing: .1em;
+  color: #fff;
+  background: linear-gradient(135deg, rgba(11, 61, 51, .9) 0%, rgba(20, 128, 106, .82) 100%);
+  border: 1px solid rgba(255, 255, 255, .34);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .3), 0 16px 36px rgba(var(--ink-shadow), .34);
+  transform: rotate(2deg);
+}
+
+/* logo pill with two white round chips */
+#story[data-layout="frame"] .logos {
+  position: absolute;
+  right: 60px;
+  top: 272px;
+  width: auto;
+  max-height: none;
+  padding: 14px 16px;
+  gap: 14px;
+  flex-direction: row;
+  align-items: center;
+  border-radius: 999px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, .6) 0%, rgba(255, 255, 255, .34) 100%),
+    rgba(200, 247, 230, .2);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .8), 0 16px 36px rgba(var(--ink-shadow), .3);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  backdrop-filter: blur(24px) saturate(170%);
+}
+#story .logo {
+  flex: none;
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1.5px rgba(11, 61, 51, .14), 0 6px 14px rgba(var(--ink-shadow), .22);
+}
+#story .logo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+#story .logo[hidden], #story[data-layout="frame"] .logos[hidden] { display: none; }
+
+/* photo strip inside the window bottom */
+#story[data-layout="frame"] .strip {
+  position: absolute;
+  left: 120px;
+  width: 840px;
+  bottom: 580px;           /* y = 1340, clear of plate 1 which starts at 1368 */
+  max-height: 600px;
+  padding: 34px 40px 36px;
+  gap: 14px;
+  border-radius: 36px;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, .2) 0%, rgba(255, 255, 255, .08) 100%),
+    rgba(11, 61, 51, .34);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+}
+#story[data-layout="frame"] .strip .program { font-size: 26px; }
+#story[data-layout="frame"] .strip .date { font-size: 24px; }
+#story[data-layout="frame"] .title {
+  font-size: 58px;
+  line-height: 1.12;
+  letter-spacing: -.02em;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+#story[data-layout="frame"] .caption {
+  font-size: 31px;
+  line-height: 1.36;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+#story[data-layout="frame"] .chip {
+  padding: 10px 22px 10px 16px;
+  font-size: 26px;
+}
+#story[data-layout="frame"] .chip .icon { width: 28px; height: 28px; }
+
+/* plates, bottom right: plate 1 strong jade glass, plate 2 light mint glass */
+#story[data-layout="frame"] .plate {
+  position: absolute;
+  right: 60px;
+  width: auto;
+  max-height: none;
+  display: block;
+  padding: 0 44px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-radius: 12px;
+}
+#story[data-layout="frame"] .plate-1 {
+  top: 1368px;
+  height: 120px;
+  max-width: 700px;
+  line-height: 118px;
+  font-size: 62px;
+  font-weight: 800;
+  letter-spacing: .03em;
+  background:
+    linear-gradient(145deg, rgba(47, 214, 164, .3) 0%, rgba(255, 255, 255, .06) 100%),
+    rgba(11, 61, 51, .74);
+  border: 1px solid rgba(255, 255, 255, .34);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .4), 0 18px 40px rgba(var(--ink-shadow), .34);
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+}
+#story[data-layout="frame"] .plate-2 {
+  top: 1494px;
+  height: 86px;
+  max-width: 640px;
+  line-height: 84px;
+  font-size: 40px;
+  font-weight: 700;
+  letter-spacing: .05em;
+  color: var(--jade-deep);
+  text-shadow: none;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, .6) 0%, rgba(200, 247, 230, .46) 100%),
+    rgba(200, 247, 230, .2);
+  border: 1px solid rgba(255, 255, 255, .6);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .8), 0 14px 32px rgba(var(--ink-shadow), .28);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  backdrop-filter: blur(26px) saturate(170%);
+}
+
 /* ---------- export copy ----------
    js/app.js renders an off-screen clone with the .story-export class through html-to-image. There the
    glass blur comes from a .frost layer (a blurred copy of the backdrop) because Safari drops
