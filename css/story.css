@@ -168,12 +168,18 @@
   min-width: 0;
 }
 #story .date {
-  flex: none;
+  /* free text: keeps its natural width up to 55% of the row, then ellipsizes, so a long
+     date can never push the program label or the card edge out of the safe zone */
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 55%;
   font-size: 28px;
   line-height: 1.2;
   font-weight: 500;
   letter-spacing: .04em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: rgba(255, 255, 255, .88);
 }
 #story .program {
@@ -318,3 +324,20 @@
   font-weight: 400;
   color: var(--mint);
 }
+
+/* ---------- export copy ----------
+   js/app.js renders an off-screen clone with the .story-export class through html-to-image. There the
+   glass blur comes from a .frost layer (a blurred copy of the backdrop) because Safari drops
+   backdrop-filter inside the SVG image the export uses. */
+#story.story-export .glass,
+#story.story-export .pill,
+#story.story-export .tag {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+#story.story-export .frost {
+  position: absolute;
+  overflow: hidden;
+  pointer-events: none;
+}
+#story.story-export .dot { animation: none; }

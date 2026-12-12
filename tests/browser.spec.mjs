@@ -36,6 +36,9 @@ before(async () => {
   page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
   await page.goto(server.url + '/');
   await page.waitForFunction(() => typeof window.__render === 'function');
+  // These canvas-geometry tests measure the story in its own 1080x1920 coordinates.
+  // The editor scales it down for the preview, so pin it unscaled at the origin here.
+  await page.addStyleTag({ content: '#story { position: fixed !important; left: 0 !important; top: 0 !important; transform: none !important; }' });
 });
 
 after(async () => {
@@ -215,4 +218,317 @@ test('screenshots of each layout (visual check, written to tests/out)', async ()
     await page.waitForTimeout(150);
     await page.locator('#story').screenshot({ path: new URL(`./out/${name}.png`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1') });
   }
+});
+
+// ---------- date text in the card eyebrow ----------
+
+test('safe zone: very long dateText and program stay inside the card and safe zone', async () => {
+  const dates = ['x'.repeat(200), 'Senin, 13 Desember 2026 pukul sekian '.repeat(6).slice(0, 200)];
+  for (const layout of ['photo', 'announcement', 'stats']) {
+    for (const dateText of dates) {
+      for (const program of ['Program Kerja', 'P'.repeat(120)]) {
+        await render({ ...worst(layout), program, dateText });
+        const glass = await page.evaluate(() => {
+          const r = document.querySelector('#story .glass').getBoundingClientRect();
+          return { left: r.left, right: r.right };
+        });
+        for (const b of await textBoxes(page)) {
+          const where = `${layout} ${b.cls} ${JSON.stringify(b)}`;
+          assert.ok(b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580, where);
+          assert.ok(b.left >= glass.left && b.right <= glass.right, `inside card: ${where}`);
+        }
+        const eyebrow = await page.evaluate(() => {
+          const e = document.querySelector('#story .eyebrow').getBoundingClientRect();
+          const ids = ['.program', '.date'].map((s) => {
+            const r = document.querySelector('#story ' + s).getBoundingClientRect();
+            return { left: r.left, right: r.right, w: r.width };
+          });
+          return { left: e.left, right: e.right, program: ids[0], date: ids[1] };
+        });
+        assert.ok(eyebrow.program.right <= eyebrow.date.left + 0.5, `program and date do not overlap: ${JSON.stringify(eyebrow)}`);
+        assert.ok(eyebrow.date.right <= eyebrow.right + 0.5, 'date inside eyebrow row');
+        assert.ok(eyebrow.date.w > 40 && eyebrow.program.w > 40, 'both keep some width');
+      }
+    }
+  }
+});
+
+// ---------- editor page ----------
+
+const DESKTOP = { width: 1280, height: 900 };
+
+async function openEditor({ viewport = DESKTOP, setup, waitUntil = 'load' } = {}) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true });
+  const p = await context.newPage();
+  if (setup) await setup(context, p);
+  await p.goto(server.url + '/', { waitUntil });
+  return { context, p };
+}
+
+async function withEditor(opts, fn) {
+  const { context, p } = await openEditor(opts);
+  try {
+    await fn(p, context);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Generate a JPEG of the given size inside a throwaway page; nothing binary is committed. */
+async function makeJpeg(w, h, kind = 'photo') {
+  const b64 = await page.evaluate(({ w, h, kind }) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    if (kind === 'stripes') {
+      for (let x = 0; x < w; x += 8) { g.fillStyle = (x / 8) % 2 ? '#ffffff' : '#000000'; g.fillRect(x, 0, 8, h); }
+    } else {
+      const grad = g.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#ffd166'); grad.addColorStop(0.5, '#ef476f'); grad.addColorStop(1, '#118ab2');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 120; i++) {
+        g.fillStyle = `hsl(${rnd() * 360} 80% ${35 + rnd() * 40}%)`;
+        g.beginPath(); g.arc(rnd() * w, rnd() * h, w * (0.01 + rnd() * 0.06), 0, 7); g.fill();
+      }
+    }
+    return c.toDataURL('image/jpeg', 0.8).split(',')[1];
+  }, { w, h, kind });
+  return Buffer.from(b64, 'base64');
+}
+
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+function pngSize(buf) {
+  assert.ok(buf.subarray(0, 8).equals(PNG_MAGIC), 'PNG magic bytes');
+  assert.equal(buf.subarray(12, 16).toString('latin1'), 'IHDR');
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+async function exportViaButton(p, timeout = 20000) {
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout }), p.click('#download')]);
+  const file = await dl.path();
+  const { readFile } = await import('node:fs/promises');
+  return { dl, buf: await readFile(file) };
+}
+
+test('editor: prefilled sample copy renders, and edits update live without reload', async () => {
+  await withEditor({}, async (p) => {
+    const def = defaultReport(new Date());
+    await p.waitForSelector('#story .title');
+    assert.equal(await p.locator('#story .title').textContent(), def.title);
+    assert.equal(await p.locator('[name=title]').inputValue(), def.title);
+    assert.equal(await p.locator('[name=dateText]').inputValue(), def.dateText);
+    assert.equal(await p.locator('[name=program]').inputValue(), def.program);
+    assert.equal(await p.locator('#story .tag').textContent(), 'KKN TBS 2027');
+
+    await p.evaluate(() => { window.__marker = 1; });
+    await p.fill('[name=title]', 'Posyandu Balita Ceria');
+    await p.waitForFunction(() => document.querySelector('#story .title')?.textContent === 'Posyandu Balita Ceria');
+    await p.fill('[name=program]', 'Kesehatan');
+    await p.fill('[name=dateText]', '14 Desember 2026');
+    await p.fill('[name=caption]', '');
+    await p.fill('[name=location]', 'Balai Warga');
+    await p.fill('[name=time]', '09.00 WIB');
+    await p.fill('[name=dayNo]', '4');
+    await p.waitForFunction(() => document.querySelector('#story .program')?.textContent === 'Kesehatan');
+    assert.equal(await p.locator('#story .date').textContent(), '14 Desember 2026');
+    assert.equal(await p.locator('#story .caption').count(), 0);
+    const chips = await p.locator('#story .chip-text').allTextContents();
+    assert.deepEqual(chips, ['Balai Warga', '09.00 WIB', 'Hari ke-4']);
+    await p.fill('[name=location]', '');
+    await p.waitForFunction(() => document.querySelectorAll('#story .chip').length === 2);
+    assert.equal(await p.evaluate(() => window.__marker), 1, 'no reload happened');
+    assert.equal(await p.evaluate(() => typeof window.__render), 'function', '__render hook is kept');
+  });
+});
+
+test('editor: html in a field renders as literal text', async () => {
+  await withEditor({}, async (p) => {
+    const evil = '<img src=x onerror=window.__x=1>';
+    await p.fill('[name=title]', evil);
+    await p.waitForFunction((t) => document.querySelector('#story .title')?.textContent === t, evil);
+    await p.waitForTimeout(100);
+    assert.equal(await p.evaluate(() => window.__x), undefined);
+    assert.equal(await p.locator('#story img[src="x"]').count(), 0);
+  });
+});
+
+test('editor: layout select switches story layout and shows stats inputs only for stats', async () => {
+  await withEditor({}, async (p) => {
+    assert.equal(await p.getAttribute('#story', 'data-layout'), 'photo');
+    for (const n of [1, 2, 3, 4]) {
+      assert.equal(await p.locator(`[name=statLabel${n}]`).isVisible(), false, `statLabel${n} hidden`);
+      assert.equal(await p.locator(`[name=statValue${n}]`).isVisible(), false, `statValue${n} hidden`);
+    }
+    await p.selectOption('#layout', 'stats');
+    await p.waitForSelector('#story[data-layout="stats"]');
+    for (const n of [1, 2, 3, 4]) {
+      assert.equal(await p.locator(`[name=statLabel${n}]`).isVisible(), true, `statLabel${n} shown`);
+      assert.equal(await p.locator(`[name=statValue${n}]`).isVisible(), true, `statValue${n} shown`);
+    }
+    assert.equal(await p.locator('#story .tile').count(), 3, 'three prefilled sample rows');
+    await p.fill('[name=statLabel4]', 'Sesi');
+    await p.fill('[name=statValue4]', '12');
+    await p.waitForFunction(() => document.querySelectorAll('#story .tile').length === 4);
+    await p.fill('[name=statValue1]', '');
+    await p.waitForFunction(() => document.querySelectorAll('#story .tile').length === 3);
+    await p.selectOption('#layout', 'announcement');
+    await p.waitForSelector('#story[data-layout="announcement"]');
+    assert.equal(await p.locator('[name=statValue1]').isVisible(), false);
+  });
+});
+
+test('editor: export downloads a 1080x1920 PNG with a timestamped name', async () => {
+  await withEditor({}, async (p) => {
+    const { dl, buf } = await exportViaButton(p);
+    assert.match(dl.suggestedFilename(), /^live-report-\d{8}-\d{4}\.png$/);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    assert.equal(await p.locator('#download').isDisabled(), false, 'button re-enabled after export');
+    assert.equal(await p.locator('#error').isVisible(), false, 'no error shown');
+  });
+});
+
+test('editor: download button is disabled while exporting', async () => {
+  await withEditor({}, async (p) => {
+    const dl = p.waitForEvent('download', { timeout: 20000 });
+    await p.click('#download');
+    assert.equal(await p.locator('#download').isDisabled(), true);
+    await dl;
+    await p.waitForFunction(() => !document.querySelector('#download').disabled);
+  });
+});
+
+test('editor: a failing export shows a visible error and re-enables the button', async () => {
+  await withEditor({}, async (p) => {
+    await p.evaluate(() => { window.htmlToImage.toPng = async () => { throw new Error('boom'); }; });
+    await p.click('#download');
+    await p.waitForSelector('#error:not([hidden])');
+    assert.match(await p.locator('#error').textContent(), /boom|failed|could not/i);
+    assert.equal(await p.locator('#download').isDisabled(), false);
+  });
+});
+
+test('editor: large 4000x6000 photo covers the story and exports fast', async () => {
+  const jpeg = await makeJpeg(4000, 6000);
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'big.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForFunction(() => {
+      const img = document.querySelector('#story .bg img');
+      return img && img.complete && img.naturalWidth === 4000;
+    });
+    assert.equal(await p.evaluate(() => document.querySelector('#story .bg img').naturalHeight), 6000);
+    assert.match(await p.evaluate(() => document.querySelector('#story .bg img').src), /^blob:/);
+    const fit = await p.evaluate(() => getComputedStyle(document.querySelector('#story .bg img')).objectFit);
+    assert.equal(fit, 'cover');
+
+    const t0 = Date.now();
+    const { buf } = await exportViaButton(p, 10000);
+    const elapsed = Date.now() - t0;
+    assert.ok(elapsed < 10000, `export took ${elapsed}ms`);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+  });
+});
+
+test('editor: choosing another photo revokes the previous object URL; clearing returns to gradient', async () => {
+  const a = await makeJpeg(600, 800);
+  const b = await makeJpeg(800, 600);
+  await withEditor({
+    setup: async (_c, p) => {
+      await p.addInitScript(() => {
+        window.__revoked = [];
+        const orig = URL.revokeObjectURL.bind(URL);
+        URL.revokeObjectURL = (u) => { window.__revoked.push(u); orig(u); };
+      });
+    },
+  }, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'a.jpg', mimeType: 'image/jpeg', buffer: a });
+    await p.waitForSelector('#story .bg img');
+    const first = await p.evaluate(() => document.querySelector('#story .bg img').src);
+    await p.setInputFiles('[name=photo]', { name: 'b.jpg', mimeType: 'image/jpeg', buffer: b });
+    await p.waitForFunction((u) => document.querySelector('#story .bg img')?.src !== u, first);
+    assert.ok((await p.evaluate(() => window.__revoked)).includes(first), 'previous URL revoked');
+    await p.setInputFiles('[name=photo]', []);
+    await p.waitForFunction(() => !document.querySelector('#story .bg img'));
+  });
+});
+
+test('editor: export waits for the font (font file delayed 1.5s)', async () => {
+  await withEditor({
+    waitUntil: 'domcontentloaded',
+    setup: async (context) => {
+      await context.route('**/fonts/inter-var.woff2', async (route) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+    },
+  }, async (p) => {
+    const { buf } = await exportViaButton(p, 30000);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    assert.equal(await p.evaluate(() => document.fonts.check('700 40px Inter')), true);
+  });
+});
+
+test('editor: phone viewport scales the preview to fit and keeps Download reachable', async () => {
+  await withEditor({ viewport: { width: 390, height: 844 } }, async (p) => {
+    await p.waitForSelector('#story .title');
+    const box = await p.evaluate(() => {
+      const r = document.getElementById('story').getBoundingClientRect();
+      return { left: r.left, width: r.width, height: r.height, scrollWidth: document.documentElement.scrollWidth };
+    });
+    assert.ok(box.width <= 390, `story width ${box.width}`);
+    assert.ok(box.width > 200, `story is not collapsed: ${box.width}`);
+    assert.ok(Math.abs(box.height / box.width - 1920 / 1080) < 0.01, 'aspect ratio kept');
+    assert.ok(box.left >= 0);
+    assert.ok(box.scrollWidth <= 390, `no horizontal scroll: ${box.scrollWidth}`);
+    const btn = await p.locator('#download').boundingBox();
+    assert.ok(btn.x >= 0 && btn.x + btn.width <= 390, `download inside viewport: ${JSON.stringify(btn)}`);
+    assert.ok(btn.height >= 44, 'large tap target');
+    await p.click('#download', { trial: true });
+  });
+});
+
+test('editor: stage resizes the preview when the viewport changes', async () => {
+  await withEditor({ viewport: { width: 390, height: 844 } }, async (p) => {
+    const w1 = await p.evaluate(() => document.getElementById('story').getBoundingClientRect().width);
+    await p.setViewportSize({ width: 700, height: 900 });
+    await p.waitForFunction((w) => document.getElementById('story').getBoundingClientRect().width > w + 50, w1);
+    assert.ok((await p.evaluate(() => document.documentElement.scrollWidth)) <= 700);
+  });
+});
+
+test('editor: exported glass keeps its blur (matches the on-screen look)', async () => {
+  const stripes = await makeJpeg(1200, 1600, 'stripes');
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 's.jpg', mimeType: 'image/jpeg', buffer: stripes });
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    await p.fill('[name=caption]', '');
+    await p.fill('[name=title]', 'Blur');
+    const { buf } = await exportViaButton(p);
+    const b64 = buf.toString('base64');
+    // Mean horizontal pixel step in a strip behind the card padding vs a strip of plain photo.
+    const result = await p.evaluate(async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      const c = document.createElement('canvas');
+      c.width = bmp.width; c.height = bmp.height;
+      const g = c.getContext('2d');
+      g.drawImage(bmp, 0, 0);
+      const step = (y0, y1, x0, x1) => {
+        const d = g.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+        const w = x1 - x0; let sum = 0; let n = 0;
+        for (let y = 0; y < y1 - y0; y++) for (let x = 1; x < w; x++) {
+          const i = (y * w + x) * 4;
+          sum += Math.abs(d[i + 1] - d[i - 3]); n++;
+        }
+        return sum / n;
+      };
+      const card = document.querySelector('#story .glass').getBoundingClientRect();
+      const story = document.getElementById('story').getBoundingClientRect();
+      const k = 1080 / story.width;
+      const bottom = (card.bottom - story.top) * k;
+      return { sharp: step(1700, 1740, 100, 980), glass: step(Math.round(bottom - 40), Math.round(bottom - 12), 100, 980) };
+    }, b64);
+    assert.ok(result.sharp > 6, `photo strip is sharp: ${JSON.stringify(result)}`);
+    assert.ok(result.glass < result.sharp / 4, `glass strip is blurred in the PNG: ${JSON.stringify(result)}`);
+  });
 });

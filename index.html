@@ -1,20 +1,92 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>KKN Live Report</title>
   <link rel="stylesheet" href="css/story.css">
-  <style>html, body { margin: 0; }</style>
+  <link rel="stylesheet" href="css/app.css">
 </head>
-<body>
-  <div id="story"></div>
-  <script type="module">
-    import { renderStory } from './js/render.js';
-    import { defaultReport } from './js/model.js';
-    const root = document.getElementById('story');
-    window.__render = (report) => renderStory(root, report);
-    renderStory(root, defaultReport(new Date()));
-  </script>
+<body class="ed">
+  <header class="ed-head">
+    <h1>KKN Live Report</h1>
+    <p>Fill in the report, add a photo, download the story as a 1080x1920 PNG.</p>
+  </header>
+
+  <main class="ed-main">
+    <section class="ed-preview" aria-label="Story preview">
+      <div id="stage" class="ed-stage"><div id="story" lang="id"></div></div>
+    </section>
+
+    <form id="report-form" class="ed-form" autocomplete="off">
+      <label class="ed-field"><span>Layout</span>
+        <select id="layout" name="layout">
+          <option value="photo">Photo story</option>
+          <option value="announcement">Announcement</option>
+          <option value="stats">Stats</option>
+        </select>
+      </label>
+
+      <label class="ed-field"><span>Photo</span>
+        <input type="file" name="photo" accept="image/*">
+      </label>
+      <p class="ed-hint">The photo stays on this device. It is only used by the Photo layout.</p>
+
+      <label class="ed-field"><span>Program</span>
+        <input type="text" name="program" maxlength="80" placeholder="Program Kerja">
+      </label>
+      <label class="ed-field"><span>Title</span>
+        <input type="text" name="title" maxlength="200" placeholder="Gotong Royong Bersama Warga">
+      </label>
+      <label class="ed-field"><span>Caption</span>
+        <textarea name="caption" maxlength="400" rows="3" placeholder="Hari ini kami membersihkan saluran air bersama warga."></textarea>
+      </label>
+
+      <fieldset id="stats-fields" class="ed-stats" hidden>
+        <legend class="ed-legend">Stats (up to 4, rows without a value are skipped)</legend>
+        <div class="ed-stat-row">
+          <input type="text" name="statLabel1" aria-label="Stat 1 label" placeholder="Label, mis. Peserta">
+          <input type="text" name="statValue1" aria-label="Stat 1 value" placeholder="Value, mis. 25">
+        </div>
+        <div class="ed-stat-row">
+          <input type="text" name="statLabel2" aria-label="Stat 2 label" placeholder="Label">
+          <input type="text" name="statValue2" aria-label="Stat 2 value" placeholder="Value">
+        </div>
+        <div class="ed-stat-row">
+          <input type="text" name="statLabel3" aria-label="Stat 3 label" placeholder="Label">
+          <input type="text" name="statValue3" aria-label="Stat 3 value" placeholder="Value">
+        </div>
+        <div class="ed-stat-row">
+          <input type="text" name="statLabel4" aria-label="Stat 4 label" placeholder="Label">
+          <input type="text" name="statValue4" aria-label="Stat 4 value" placeholder="Value">
+        </div>
+      </fieldset>
+
+      <label class="ed-field"><span>Location</span>
+        <input type="text" name="location" maxlength="100" placeholder="mis. Kelurahan Kota Karang">
+      </label>
+      <div class="ed-row">
+        <label class="ed-field"><span>Time</span>
+          <input type="text" name="time" maxlength="40" placeholder="mis. 09.30 WIB">
+        </label>
+        <label class="ed-field"><span>Day number</span>
+          <input type="number" name="dayNo" min="1" max="999" step="1" inputmode="numeric" placeholder="mis. 12">
+        </label>
+      </div>
+      <label class="ed-field"><span>Date text</span>
+        <input type="text" name="dateText" maxlength="60" placeholder="13 Desember 2026">
+      </label>
+    </form>
+  </main>
+
+  <div class="ed-bar">
+    <div class="ed-bar-inner">
+      <p id="error" class="ed-error" role="alert" hidden></p>
+      <button id="download" type="button" class="ed-btn">Download PNG</button>
+    </div>
+  </div>
+
+  <script src="vendor/html-to-image.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

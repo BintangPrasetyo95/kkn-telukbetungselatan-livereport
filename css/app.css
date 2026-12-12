@@ -1,0 +1,139 @@
+/* Editor chrome only. Every class is prefixed ed- and nothing here targets #story or
+   sets inherited text properties on an ancestor of #story, so the canvas look is untouched. */
+
+html { background: #f3f5f4; }
+body.ed {
+  margin: 0;
+  padding-bottom: 132px; /* room for the fixed download bar */
+  color: #14201c;
+}
+.ed-head, .ed-form, .ed-bar-inner {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.ed-head { padding: 20px 16px 4px; }
+.ed-head h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+.ed-head p { margin: 6px 0 0; color: #4a5a54; }
+
+.ed-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  padding: 16px;
+  max-width: 1100px;
+  margin: 0 auto;
+}
+
+/* ---------- preview ---------- */
+.ed-preview { min-width: 0; }
+.ed-stage {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #0B3D33;
+  box-shadow: 0 8px 28px rgba(11, 61, 51, .25);
+}
+
+/* ---------- form ---------- */
+.ed-form {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.ed-field { display: grid; gap: 6px; min-width: 0; }
+.ed-field > span, .ed-legend { font-weight: 600; font-size: 14px; color: #2c3b36; }
+.ed-field input, .ed-field select, .ed-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 10px 12px;
+  font: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #c2cdc8;
+  border-radius: 10px;
+}
+.ed-field textarea { min-height: 96px; resize: vertical; }
+.ed-field input:focus, .ed-field select:focus, .ed-field textarea:focus {
+  outline: 3px solid rgba(47, 214, 164, .55);
+  border-color: #14806A;
+}
+.ed-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.ed-hint { margin: 0; font-size: 13px; color: #5b6b65; }
+
+.ed-stats {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  min-width: 0;
+  border: 1px solid #c2cdc8;
+  border-radius: 12px;
+  background: #fff;
+}
+.ed-stats[hidden] { display: none; }
+.ed-stat-row { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; }
+.ed-stat-row input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 10px 12px;
+  font: inherit;
+  border: 1px solid #c2cdc8;
+  border-radius: 10px;
+}
+
+/* ---------- download bar ---------- */
+.ed-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+  background: rgba(243, 245, 244, .94);
+  border-top: 1px solid #d3dbd7;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.ed-bar-inner { max-width: 1100px; margin: 0 auto; display: grid; gap: 8px; }
+.ed-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #7a1b13;
+  background: #fde4e1;
+  border: 1px solid #f3b3ac;
+  font-size: 14px;
+}
+.ed-error[hidden] { display: none; }
+.ed-btn {
+  width: 100%;
+  min-height: 52px;
+  padding: 12px 20px;
+  font: inherit;
+  font-weight: 700;
+  color: #fff;
+  background: #0B3D33;
+  border: 0;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.ed-btn:hover { background: #0F5A49; }
+.ed-btn:focus-visible { outline: 3px solid #2FD6A4; outline-offset: 2px; }
+.ed-btn:disabled { opacity: .65; cursor: progress; }
+
+/* ---------- wide screens: preview beside the form ---------- */
+@media (min-width: 900px) {
+  .ed-main { grid-template-columns: 440px minmax(0, 1fr); gap: 32px; align-items: start; }
+  .ed-preview { position: sticky; top: 16px; }
+  /* keep the whole story visible above the fixed download bar */
+  .ed-stage { max-width: min(440px, calc((100vh - 170px) * 0.5625)); }
+  .ed-bar-inner { grid-template-columns: minmax(0, 1fr) 260px; align-items: center; }
+  .ed-error { grid-column: 1; grid-row: 1; }
+  .ed-btn { grid-column: 2; grid-row: 1; }
+}
