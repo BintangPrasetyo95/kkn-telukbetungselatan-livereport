@@ -90,50 +90,92 @@ async function coverPhoto(img) {
 }
 
 /**
+ * html-to-image copies computed styles, and Chrome reports a line-clamped `display:-webkit-box`
+ * as `flow-root`, so the clone loses its clamp and its ellipsis. Bake the clamp into the copy:
+ * cut the text at the longest prefix that fits the allowed lines and add the ellipsis itself.
+ * @param {HTMLElement} root the off-screen story copy, attached to the document
+ */
+function bakeLineClamps(root) {
+  for (const el of root.querySelectorAll('.title, .caption, .tile .label')) {
+    const cs = getComputedStyle(el);
+    const lines = Number.parseInt(cs.webkitLineClamp, 10);
+    const lineHeight = Number.parseFloat(cs.lineHeight);
+    if (!(lines > 0) || !(lineHeight > 0)) continue;
+    const limit = lines * lineHeight + 1;
+    const text = Array.from(el.textContent || '');
+    el.style.setProperty('display', 'block');
+    el.style.setProperty('-webkit-line-clamp', 'unset');
+    el.style.setProperty('line-clamp', 'unset');
+    el.style.setProperty('max-height', 'none');
+    if (el.getBoundingClientRect().height <= limit) continue;
+    const cut = (n) => `${text.slice(0, n).join('').trimEnd()}\u2026`;
+    let lo = 0;
+    let hi = text.length;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      el.textContent = cut(mid);
+      if (el.getBoundingClientRect().height <= limit) lo = mid;
+      else hi = mid - 1;
+    }
+    el.textContent = cut(lo);
+  }
+}
+
+/**
  * Builds an off-screen copy of the story for export. html-to-image draws the DOM inside an
  * SVG image, where Safari ignores backdrop-filter and the glass would come out flat. In the
  * copy, each glass element gets a frost layer behind it instead: the same backdrop, blurred
  * with a plain filter, which every engine renders. The on-screen preview is untouched.
+ *
+ * Everything read from the live story is snapshotted synchronously right after the clone, so
+ * edits made while the export is awaiting cannot desync the copy. The host and blob URLs are
+ * registered on `track` as soon as they exist so the caller can always clean them up.
  * @param {HTMLElement} story
- * @returns {Promise<{host: HTMLElement, node: HTMLElement, urls: string[]}>}
+ * @param {{host: HTMLElement|null, urls: string[]}} track
+ * @returns {Promise<HTMLElement>} the story copy to render
  */
-async function buildExportCopy(story) {
+async function buildExportCopy(story, track) {
+  const sel = '.pill, .tag, .glass';
+  const node = /** @type {HTMLElement} */ (story.cloneNode(true));
+  const liveImg = /** @type {HTMLImageElement|null} */ (story.querySelector('.bg img'));
+  const glassStyles = [...story.querySelectorAll(sel)].map((el) => {
+    const cs = getComputedStyle(el);
+    const blur = cs.backdropFilter && cs.backdropFilter !== 'none' ? cs.backdropFilter : cs.webkitBackdropFilter;
+    return { blur, radius: cs.borderRadius };
+  });
+
   const host = document.createElement('div');
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText = `position:fixed;left:-20000px;top:0;width:${STORY_W}px;height:${STORY_H}px;pointer-events:none;`;
-  const node = /** @type {HTMLElement} */ (story.cloneNode(true));
   // The clone keeps id="story" (story.css keys on it). It sits after the live story in the
   // document, so getElementById still finds the live one; the copy is removed after export.
   node.classList.add('story-export');
   node.style.transform = 'none';
   host.appendChild(node);
   document.body.appendChild(host);
+  track.host = host;
 
-  const urls = [];
-  const liveImg = story.querySelector('.bg img');
+  bakeLineClamps(node);
+
   const bg = node.querySelector('.bg');
   if (liveImg && bg) {
-    const url = await coverPhoto(/** @type {HTMLImageElement} */ (liveImg));
+    const url = await coverPhoto(liveImg);
     if (url) {
-      urls.push(url);
+      track.urls.push(url);
       /** @type {HTMLImageElement} */ (bg.querySelector('img')).src = url;
     }
   }
 
   const nodeBox = node.getBoundingClientRect();
-  const sel = '.pill, .tag, .glass';
-  const liveGlass = [...story.querySelectorAll(sel)];
   const frosts = [];
   [...node.querySelectorAll(sel)].forEach((glass, i) => {
-    // blur values come from the live element: the copy has backdrop-filter switched off
-    const cs = getComputedStyle(liveGlass[i]);
-    const blur = cs.backdropFilter && cs.backdropFilter !== 'none' ? cs.backdropFilter : cs.webkitBackdropFilter;
-    if (!blur || blur === 'none') return;
+    const { blur, radius } = glassStyles[i] || {};
+    if (!bg || !blur || blur === 'none') return;
     const box = glass.getBoundingClientRect();
     const frost = document.createElement('div');
     frost.className = 'frost';
     frost.style.cssText = `left:${box.left - nodeBox.left}px;top:${box.top - nodeBox.top}px;`
-      + `width:${box.width}px;height:${box.height}px;border-radius:${cs.borderRadius};`;
+      + `width:${box.width}px;height:${box.height}px;border-radius:${radius};`;
     const layer = /** @type {HTMLElement} */ (bg.cloneNode(true));
     layer.style.cssText = `position:absolute;inset:auto;left:${nodeBox.left - box.left}px;top:${nodeBox.top - box.top}px;`
       + `width:${STORY_W}px;height:${STORY_H}px;filter:${blur};`;
@@ -141,10 +183,10 @@ async function buildExportCopy(story) {
     frosts.push(frost);
   });
   // behind .top and .stage, above .bg
-  for (const frost of frosts) bg.after(frost);
+  if (bg) for (const frost of frosts) bg.after(frost);
 
   await Promise.all([...host.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
-  return { host, node, urls };
+  return node;
 }
 
 /**
@@ -168,14 +210,15 @@ export async function exportPng(story) {
   const toPng = window.htmlToImage?.toPng;
   if (!toPng) throw new Error('Export library did not load.');
 
-  const { host, node, urls } = await buildExportCopy(story);
+  const track = { host: null, urls: [] };
   try {
+    const node = await buildExportCopy(story, track);
     const options = { width: STORY_W, height: STORY_H, pixelRatio: 1, style: { transform: 'none' } };
     if (isWebKit()) await toPng(node, options); // first WebKit render comes out without images
     return dataUrlToBlob(await toPng(node, options));
   } finally {
-    host.remove();
-    urls.forEach((u) => URL.revokeObjectURL(u));
+    track.host?.remove();
+    track.urls.forEach((u) => URL.revokeObjectURL(u));
   }
 }
 
@@ -185,25 +228,19 @@ export function fileName(d) {
   return `live-report-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
 }
 
+const SHARE_TITLE = 'KKN Live Report';
+
+/** Share sheet is only for touch devices: desktop Chromium also reports file sharing but a download suits it better. */
+function canShareFile(file) {
+  return Boolean(window.matchMedia?.('(pointer: coarse)').matches && navigator.share && navigator.canShare?.({ files: [file] }));
+}
+
 /**
- * Hands the PNG to the user: share sheet on phones, a normal download elsewhere, and
- * as a last resort a new tab to long-press and save.
+ * Plain download via <a download>, or a new tab to long-press and save where that is missing.
  * @param {Blob} blob
  * @param {string} name
  */
-export async function saveBlob(blob, name) {
-  const file = new File([blob], name, { type: 'image/png' });
-  // Desktop Chromium also reports file sharing as available; a plain download suits desktop better.
-  const touch = window.matchMedia?.('(pointer: coarse)').matches;
-  if (touch && navigator.canShare?.({ files: [file] })) {
-    try {
-      await navigator.share({ files: [file], title: name });
-      return;
-    } catch (err) {
-      if (err?.name === 'AbortError') return; // user closed the share sheet
-      // NotAllowedError (gesture expired during export) and others: fall through to download
-    }
-  }
+export function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob);
   const revokeLater = () => setTimeout(() => URL.revokeObjectURL(url), 60000);
   if ('download' in HTMLAnchorElement.prototype) {
@@ -222,6 +259,29 @@ export async function saveBlob(blob, name) {
   if (!win) throw new Error('Your browser blocked the image tab. Allow pop-ups for this page and try again.');
 }
 
+/**
+ * Hands the PNG to the user: share sheet on phones, a normal download elsewhere.
+ * A failed share (typically NotAllowedError because the tap's user activation expired during
+ * the export) does NOT fall back to a download: the caller keeps the blob and shares it from
+ * the next tap, which carries a fresh gesture.
+ * @param {Blob} blob
+ * @param {string} name
+ * @returns {Promise<'shared'|'cancelled'|'share-failed'|'downloaded'>}
+ */
+export async function saveBlob(blob, name) {
+  const file = new File([blob], name, { type: 'image/png' });
+  if (canShareFile(file)) {
+    try {
+      await navigator.share({ files: [file], title: SHARE_TITLE });
+      return 'shared';
+    } catch (err) {
+      return err?.name === 'AbortError' ? 'cancelled' : 'share-failed';
+    }
+  }
+  downloadBlob(blob, name);
+  return 'downloaded';
+}
+
 function init() {
   const form = /** @type {HTMLFormElement} */ (document.getElementById('report-form'));
   const stage = document.getElementById('stage');
@@ -229,16 +289,35 @@ function init() {
   const button = /** @type {HTMLButtonElement} */ (document.getElementById('download'));
   const errorBox = document.getElementById('error');
   const statsBox = document.getElementById('stats-fields');
-  if (!form || !stage || !story || !button || !errorBox || !statsBox) return;
+  const noticeBox = document.getElementById('notice');
+  if (!form || !stage || !story || !button || !errorBox || !statsBox || !noticeBox) return;
 
+  const LABEL = 'Download PNG';
+  const SHARE_LABEL = 'Share / Save image';
   let photoUrl = null;
+  /** Exported image waiting for a fresh tap to be shared. Cleared by any edit. */
+  let pending = null;
+  let revision = 0;
 
   const showError = (message) => {
     errorBox.textContent = message;
     errorBox.hidden = !message;
   };
 
+  const showNotice = (message) => {
+    noticeBox.textContent = message;
+    noticeBox.hidden = !message;
+  };
+
+  const clearPending = () => {
+    pending = null;
+    if (!button.disabled) button.textContent = LABEL;
+    showNotice('');
+  };
+
   const update = () => {
+    revision++;
+    if (pending) clearPending();
     const report = readForm(form, photoUrl);
     statsBox.hidden = report.layout !== 'stats';
     renderStory(story, report);
@@ -283,21 +362,68 @@ function init() {
   if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(stage);
   window.addEventListener('resize', fit);
 
-  button.addEventListener('click', async () => {
-    if (button.disabled) return;
+  /** Second try for a blocked share. navigator.share is called synchronously in the tap. */
+  const retryShare = () => {
+    const { file } = pending;
+    if (!canShareFile(file)) {
+      fallbackDownload(file, 'Sharing is not available here.');
+      return;
+    }
+    let attempt;
+    try {
+      attempt = navigator.share({ files: [file], title: SHARE_TITLE });
+    } catch (err) {
+      attempt = Promise.reject(err);
+    }
     button.disabled = true;
-    const label = button.textContent;
+    attempt.then(() => {
+      pending = null;
+      showNotice('');
+    }, (err) => {
+      if (err?.name === 'AbortError') return; // sheet closed: keep the image, button stays as is
+      fallbackDownload(file, 'Sharing did not work.');
+    }).finally(() => {
+      button.disabled = false;
+      button.textContent = pending ? SHARE_LABEL : LABEL;
+    });
+  };
+
+  const fallbackDownload = (file, why) => {
+    try {
+      downloadBlob(file, file.name);
+      pending = null;
+      showNotice(`${why} The image was saved to your downloads instead.`);
+    } catch (err) {
+      showError(`Export failed: ${err?.message || err}`);
+    }
+  };
+
+  const runExport = async () => {
+    button.disabled = true;
     button.textContent = 'Preparing PNG...';
     showError('');
+    showNotice('');
+    const started = revision;
     try {
       const blob = await exportPng(story);
-      await saveBlob(blob, fileName(new Date()));
+      const name = fileName(new Date());
+      const result = await saveBlob(blob, name);
+      if (result === 'share-failed' && started === revision) {
+        pending = { file: new File([blob], name, { type: 'image/png' }) };
+        showNotice('Your browser blocked the share sheet. Tap "Share / Save image" to send it to Photos or Files.');
+      }
     } catch (err) {
       showError(`Export failed: ${err?.message || err}`);
     } finally {
       button.disabled = false;
-      button.textContent = label;
+      button.textContent = pending ? SHARE_LABEL : LABEL;
     }
+  };
+
+  button.addEventListener('click', () => {
+    if (button.disabled) return;
+    if (pending) retryShare();
+    else runExport();
   });
 
   // Test and debugging hook: render an arbitrary Report into the story.

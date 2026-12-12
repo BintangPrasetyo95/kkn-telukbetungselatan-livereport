@@ -111,6 +111,16 @@ body.ed {
   font-size: 14px;
 }
 .ed-error[hidden] { display: none; }
+.ed-notice {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: #0B3D33;
+  background: #dff5ec;
+  border: 1px solid #a8dcc9;
+  font-size: 14px;
+}
+.ed-notice[hidden] { display: none; }
 .ed-btn {
   width: 100%;
   min-height: 52px;
@@ -134,6 +144,6 @@ body.ed {
   /* keep the whole story visible above the fixed download bar */
   .ed-stage { max-width: min(440px, calc((100vh - 170px) * 0.5625)); }
   .ed-bar-inner { grid-template-columns: minmax(0, 1fr) 260px; align-items: center; }
-  .ed-error { grid-column: 1; grid-row: 1; }
+  .ed-error, .ed-notice { grid-column: 1; grid-row: 1; }
   .ed-btn { grid-column: 2; grid-row: 1; }
 }

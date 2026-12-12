@@ -63,11 +63,11 @@
       </fieldset>
 
       <label class="ed-field"><span>Location</span>
-        <input type="text" name="location" maxlength="100" placeholder="mis. Kelurahan Kota Karang">
+        <input type="text" name="location" maxlength="40" placeholder="mis. Kelurahan Kota Karang">
       </label>
       <div class="ed-row">
         <label class="ed-field"><span>Time</span>
-          <input type="text" name="time" maxlength="40" placeholder="mis. 09.30 WIB">
+          <input type="text" name="time" maxlength="24" placeholder="mis. 09.30 WIB">
         </label>
         <label class="ed-field"><span>Day number</span>
           <input type="number" name="dayNo" min="1" max="999" step="1" inputmode="numeric" placeholder="mis. 12">
@@ -82,6 +82,7 @@
   <div class="ed-bar">
     <div class="ed-bar-inner">
       <p id="error" class="ed-error" role="alert" hidden></p>
+      <p id="notice" class="ed-notice" role="status" hidden></p>
       <button id="download" type="button" class="ed-btn">Download PNG</button>
     </div>
   </div>

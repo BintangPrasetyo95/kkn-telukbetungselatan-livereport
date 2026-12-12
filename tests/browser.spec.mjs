@@ -38,7 +38,7 @@ before(async () => {
   await page.waitForFunction(() => typeof window.__render === 'function');
   // These canvas-geometry tests measure the story in its own 1080x1920 coordinates.
   // The editor scales it down for the preview, so pin it unscaled at the origin here.
-  await page.addStyleTag({ content: '#story { position: fixed !important; left: 0 !important; top: 0 !important; transform: none !important; }' });
+  await page.addStyleTag({ content: '#story { position: fixed !important; left: 0 !important; top: 0 !important; transform: none !important; } .ed-bar { display: none !important; }' });
 });
 
 after(async () => {
@@ -220,6 +220,55 @@ test('screenshots of each layout (visual check, written to tests/out)', async ()
   }
 });
 
+// ---------- clamped text is never cut mid-line ----------
+
+test('clamped text never shrinks below its line clamp (worst-case content, every layout)', async () => {
+  const W = 'Wawancara Warga Mengenai Pembangunan Jembatan Gantung Wilayah ';
+  const stats = [
+    { label: 'Peserta kegiatan hari ini yang hadir', value: '25' },
+    { label: 'Warga hadir dalam pertemuan dusun', value: '80' },
+    { label: 'Titik kegiatan yang sudah dikunjungi', value: '3' },
+    { label: 'Sesi yang berlangsung sepanjang hari', value: '12' },
+  ];
+  for (const layout of ['photo', 'announcement', 'stats']) {
+    for (const statsOn of [stats, stats.slice(0, 2)]) {
+      await render({
+        ...defaultReport(new Date(2026, 11, 13)),
+        layout,
+        title: W.repeat(4).slice(0, 200),
+        caption: 'Keterangan panjang '.repeat(30).slice(0, 400),
+        location: 'Kelurahan Kota Karang, Kecamatan Teluk Betung Selatan, Bandar Lampung',
+        time: 'Pukul 08.00 WIB sampai dengan 17.00 WIB!',
+        dayNo: 123,
+        stats: statsOn,
+      });
+      const rows = await page.evaluate(() => [...document.querySelectorAll('#story .title, #story .caption, #story .tile .label')].map((el) => {
+        const cs = getComputedStyle(el);
+        return {
+          cls: el.className, sh: el.scrollHeight, ch: el.clientHeight, h: el.getBoundingClientRect().height,
+          lines: Number.parseInt(cs.webkitLineClamp, 10), lh: Number.parseFloat(cs.lineHeight),
+          text: el.textContent.slice(0, 20),
+        };
+      }));
+      assert.ok(rows.length >= 2, `${layout}: clamped elements found`);
+      const glass = await page.evaluate(() => {
+        const g = document.querySelector('#story .glass');
+        return { sh: g.scrollHeight, ch: g.clientHeight };
+      });
+      assert.ok(glass.sh <= glass.ch + 1, `${layout}: card content is clipped by the card: ${JSON.stringify(glass)}`);
+      for (const r of rows) {
+        const where = `${layout} ${r.cls} "${r.text}" ${JSON.stringify(r)}`;
+        assert.ok(Number.isFinite(r.lines) && r.lines > 0, `has a line clamp: ${where}`);
+        if (r.sh > r.ch) {
+          assert.ok(r.ch >= r.lines * r.lh - 1, `last visible line is cut: ${where}`);
+        }
+        // the box itself must also keep every line it is allowed to show
+        assert.ok(r.h >= Math.min(r.lines, Math.floor(r.sh / r.lh + 0.01)) * r.lh - 1, `box shrunk below its visible lines: ${where}`);
+      }
+    }
+  }
+});
+
 // ---------- date text in the card eyebrow ----------
 
 test('safe zone: very long dateText and program stay inside the card and safe zone', async () => {
@@ -257,9 +306,10 @@ test('safe zone: very long dateText and program stay inside the card and safe zo
 
 const DESKTOP = { width: 1280, height: 900 };
 
-async function openEditor({ viewport = DESKTOP, setup, waitUntil = 'load' } = {}) {
-  const context = await browser.newContext({ viewport, acceptDownloads: true });
+async function openEditor({ viewport = DESKTOP, setup, waitUntil = 'load', fixedTime, contextOptions = {} } = {}) {
+  const context = await browser.newContext({ viewport, acceptDownloads: true, ...contextOptions });
   const p = await context.newPage();
+  if (fixedTime) await p.clock.setFixedTime(fixedTime);
   if (setup) await setup(context, p);
   await p.goto(server.url + '/', { waitUntil });
   return { context, p };
@@ -312,8 +362,10 @@ async function exportViaButton(p, timeout = 20000) {
 }
 
 test('editor: prefilled sample copy renders, and edits update live without reload', async () => {
-  await withEditor({}, async (p) => {
-    const def = defaultReport(new Date());
+  // pinned clock: the sample date must not depend on when (or around midnight) the test runs
+  const fixedTime = new Date(2026, 11, 13, 12, 0, 0);
+  await withEditor({ fixedTime }, async (p) => {
+    const def = defaultReport(fixedTime);
     await p.waitForSelector('#story .title');
     assert.equal(await p.locator('#story .title').textContent(), def.title);
     assert.equal(await p.locator('[name=title]').inputValue(), def.title);
@@ -530,5 +582,201 @@ test('editor: exported glass keeps its blur (matches the on-screen look)', async
     }, b64);
     assert.ok(result.sharp > 6, `photo strip is sharp: ${JSON.stringify(result)}`);
     assert.ok(result.glass < result.sharp / 4, `glass strip is blurred in the PNG: ${JSON.stringify(result)}`);
+  });
+});
+
+// ---------- share flow on phones ----------
+
+const PHONE = { viewport: { width: 390, height: 844 }, contextOptions: { hasTouch: true, isMobile: true } };
+
+/** Stubs navigator.canShare/share; `modes` lists how each call ends: 'ok' or a DOMException name. */
+function stubShare(modes) {
+  return async (context) => {
+    await context.addInitScript((modes) => {
+      window.__shares = [];
+      navigator.canShare = () => true;
+      navigator.share = (data) => {
+        const mode = modes[Math.min(window.__shares.length, modes.length - 1)];
+        // window.event only exists while a listener runs synchronously: proves no await came first
+        window.__shares.push({
+          names: data.files.map((f) => f.name),
+          types: data.files.map((f) => f.type),
+          sizes: data.files.map((f) => f.size),
+          sync: !!window.event && window.event.type === 'click',
+        });
+        return mode === 'ok' ? Promise.resolve() : Promise.reject(new DOMException('stub', mode));
+      };
+    }, modes);
+  };
+}
+
+async function withPhone(modes, fn) {
+  await withEditor({ ...PHONE, setup: stubShare(modes) }, async (p, context) => {
+    const downloads = [];
+    p.on('download', (d) => downloads.push(d.suggestedFilename()));
+    assert.equal(await p.evaluate(() => matchMedia('(pointer: coarse)').matches), true, 'touch emulation active');
+    await fn(p, downloads);
+  });
+}
+
+const shares = (p) => p.evaluate(() => window.__shares);
+const label = (p) => p.locator('#download').textContent();
+
+test('share: NotAllowedError keeps the image, relabels the button, and the next tap shares synchronously', async () => {
+  await withPhone(['NotAllowedError', 'ok'], async (p, downloads) => {
+    await p.tap('#download');
+    await p.waitForFunction(() => document.querySelector('#download').textContent === 'Share / Save image');
+    assert.equal(await p.locator('#notice').isVisible(), true, 'visible hint');
+    assert.equal(await p.locator('#error').isVisible(), false);
+    assert.equal(await p.locator('#download').isDisabled(), false);
+    let s = await shares(p);
+    assert.equal(s.length, 1);
+    assert.equal(s[0].sync, false, 'the first share happens after the async export');
+    await p.waitForTimeout(300);
+    assert.deepEqual(downloads, [], 'no silent download');
+
+    await p.tap('#download');
+    await p.waitForFunction(() => window.__shares.length === 2);
+    s = await shares(p);
+    assert.equal(s[1].sync, true, 'second share is called synchronously inside the tap');
+    assert.match(s[1].names[0], /^live-report-\d{8}-\d{4}\.png$/);
+    assert.equal(s[1].types[0], 'image/png');
+    assert.ok(s[1].sizes[0] > 1000, 'cached blob is passed');
+    await p.waitForFunction(() => document.querySelector('#download').textContent === 'Download PNG');
+    assert.equal(await p.locator('#notice').isVisible(), false);
+    assert.equal(await p.locator('#error').isVisible(), false);
+    await p.waitForTimeout(300);
+    assert.deepEqual(downloads, []);
+  });
+});
+
+test('share: when the second share fails too, it downloads and says so', async () => {
+  await withPhone(['NotAllowedError', 'NotAllowedError'], async (p, downloads) => {
+    await p.tap('#download');
+    await p.waitForFunction(() => document.querySelector('#download').textContent === 'Share / Save image');
+    await p.tap('#download');
+    await p.waitForFunction(() => window.__shares.length === 2);
+    await p.waitForFunction(() => document.querySelector('#notice:not([hidden])')?.textContent.includes('downloads'));
+    await p.waitForTimeout(300);
+    assert.equal(downloads.length, 1);
+    assert.match(downloads[0], /^live-report-\d{8}-\d{4}\.png$/);
+    assert.equal(await label(p), 'Download PNG');
+  });
+});
+
+test('share: AbortError is not an error and does not download', async () => {
+  await withPhone(['AbortError'], async (p, downloads) => {
+    await p.tap('#download');
+    await p.waitForFunction(() => window.__shares.length === 1);
+    await p.waitForFunction(() => !document.querySelector('#download').disabled);
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator('#error').isVisible(), false);
+    assert.equal(await p.locator('#notice').isVisible(), false);
+    assert.equal(await label(p), 'Download PNG');
+    assert.deepEqual(downloads, []);
+  });
+});
+
+test('share: a successful share does not download', async () => {
+  await withPhone(['ok'], async (p, downloads) => {
+    await p.tap('#download');
+    await p.waitForFunction(() => window.__shares.length === 1);
+    await p.waitForFunction(() => !document.querySelector('#download').disabled);
+    await p.waitForTimeout(300);
+    assert.equal(await p.locator('#error').isVisible(), false);
+    assert.equal(await p.locator('#notice').isVisible(), false);
+    assert.equal(await label(p), 'Download PNG');
+    assert.deepEqual(downloads, []);
+  });
+});
+
+test('share: editing a field drops the cached image and resets the label', async () => {
+  await withPhone(['NotAllowedError', 'ok'], async (p, downloads) => {
+    await p.tap('#download');
+    await p.waitForFunction(() => document.querySelector('#download').textContent === 'Share / Save image');
+    await p.fill('[name=title]', 'Judul baru');
+    await p.waitForFunction(() => document.querySelector('#download').textContent === 'Download PNG');
+    assert.equal(await p.locator('#notice').isVisible(), false);
+    await p.tap('#download'); // exports again instead of sharing the stale image
+    await p.waitForFunction(() => window.__shares.length === 2);
+    const s = await shares(p);
+    assert.equal(s[1].sync, false, 'a fresh export, not the cached blob');
+    assert.deepEqual(downloads, []);
+  });
+});
+
+// ---------- export cleanup ----------
+
+test('export: emptying every field while a photo export is in flight still cleans up', async () => {
+  const jpeg = await makeJpeg(1200, 1600);
+  await withEditor({
+    setup: async (context) => {
+      // widen the window between cloning the story and finishing the copy
+      await context.addInitScript(() => {
+        const orig = HTMLCanvasElement.prototype.toBlob;
+        HTMLCanvasElement.prototype.toBlob = function (cb, ...rest) {
+          setTimeout(() => orig.call(this, cb, ...rest), 600);
+        };
+      });
+    },
+  }, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    const outcome = Promise.race([
+      p.waitForEvent('download', { timeout: 20000 }).then(() => 'download'),
+      p.waitForSelector('#error:not([hidden])', { timeout: 20000 }).then(() => 'error'),
+    ]);
+    await p.click('#download');
+    await p.waitForSelector('body > div[aria-hidden="true"]', { state: 'attached' });
+    for (const name of ['program', 'title', 'caption', 'location', 'time', 'dayNo', 'dateText']) await p.fill(`[name=${name}]`, '');
+    await p.setInputFiles('[name=photo]', []);
+    assert.ok(['download', 'error'].includes(await outcome));
+    await p.waitForFunction(() => !document.querySelector('#download').disabled);
+    assert.equal(await p.evaluate(() => document.querySelectorAll('#story').length), 1, 'no leftover story copy');
+    assert.equal(await p.evaluate(() => document.querySelectorAll('body > div[aria-hidden="true"]').length), 0, 'no off-screen host');
+  });
+});
+
+test('export: clamped text is ellipsized in the copy handed to html-to-image', async () => {
+  const W = 'Wawancara Warga Mengenai Pembangunan Jembatan Gantung Wilayah ';
+  const longTitle = W.repeat(4).slice(0, 200);
+  await withEditor({}, async (p) => {
+    await p.evaluate(() => {
+      window.__captured = null;
+      // 1x1 transparent PNG: only the DOM given to the library matters here
+      const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      window.htmlToImage.toPng = async (node) => {
+        const out = {};
+        for (const sel of ['.title', '.caption']) {
+          const el = node.querySelector(sel);
+          if (!el) continue;
+          const cs = getComputedStyle(el);
+          out[sel] = { text: el.textContent, h: el.getBoundingClientRect().height, lh: Number.parseFloat(cs.lineHeight), lines: Number.parseInt(getComputedStyle(document.querySelector('#story ' + sel)).webkitLineClamp, 10), display: cs.display };
+        }
+        window.__captured = out;
+        return PIXEL;
+      };
+    });
+    // short copy: untouched
+    await p.click('#download');
+    await p.waitForFunction(() => window.__captured && !document.querySelector('#download').disabled);
+    let cap = await p.evaluate(() => window.__captured);
+    assert.equal(cap['.title'].text, await p.locator('#story .title').textContent());
+    assert.doesNotMatch(cap['.title'].text, /\u2026/);
+
+    await p.selectOption('#layout', 'announcement');
+    await p.fill('[name=title]', longTitle);
+    await p.fill('[name=caption]', 'Keterangan panjang '.repeat(30).slice(0, 400));
+    await p.evaluate(() => { window.__captured = null; });
+    await p.click('#download');
+    await p.waitForFunction(() => window.__captured && !document.querySelector('#download').disabled);
+    cap = await p.evaluate(() => window.__captured);
+    for (const sel of ['.title', '.caption']) {
+      const c = cap[sel];
+      assert.match(c.text, /\u2026$/, `${sel} ends with an ellipsis`);
+      assert.ok(c.h <= c.lines * c.lh + 1, `${sel} fits its ${c.lines} lines: ${JSON.stringify(c)}`);
+      assert.ok(c.h >= c.lines * c.lh - 1, `${sel} uses all ${c.lines} lines: ${JSON.stringify(c)}`);
+      assert.equal(c.display, 'block', 'clamp no longer depends on display:-webkit-box');
+    }
   });
 });

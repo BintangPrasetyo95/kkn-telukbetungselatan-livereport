@@ -160,6 +160,10 @@
   backdrop-filter: blur(36px) saturate(180%);
 }
 
+/* Never let flex squeeze a clamped box: a squeezed box slices the last line through the glyphs
+   instead of ending it with an ellipsis. Worst-case content is sized to fit the stage instead. */
+#story .glass > * { flex-shrink: 0; }
+
 #story .eyebrow {
   display: flex;
   align-items: baseline;
@@ -265,8 +269,8 @@
   font-size: 104px;
   line-height: 1.1;
   letter-spacing: -.03em;
-  -webkit-line-clamp: 5;
-  line-clamp: 5;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
 }
 #story[data-layout="announcement"] .caption {
   font-size: 44px;
@@ -290,7 +294,7 @@
 #story .tile {
   --avail: 340px;
   min-width: 0;
-  padding: 30px 36px 32px;
+  padding: 28px 36px 30px;
   border-radius: 44px;
   display: flex;
   flex-direction: column;
@@ -302,7 +306,7 @@
 #story .tiles[data-count="1"] .tile,
 #story .tiles[data-count="3"] .tile:last-child { --avail: 776px; }
 #story .tile .value {
-  font-size: clamp(52px, calc(var(--avail) * 1.55 / var(--len, 3)), 132px);
+  font-size: clamp(52px, calc(var(--avail) * 1.55 / var(--len, 3)), 120px);
   line-height: 1.02;
   font-weight: 800;
   letter-spacing: -.03em;

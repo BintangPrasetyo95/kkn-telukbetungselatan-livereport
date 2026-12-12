@@ -4,17 +4,35 @@ A static page for making KKN Instagram Story "live report" images (1080x1920 PNG
 
 ## Run it
 
-It uses ES modules, so it must be served over `http://`. Opening `index.html` as `file://` will not work.
+It uses ES modules, so it must be served over `http://` or `https://`. Opening `index.html` as `file://` will not work.
+
+### On a laptop
 
 ```sh
 npx serve .
 ```
 
-Any static host works (GitHub Pages, Netlify, Vercel, `python -m http.server`). Open the printed URL on a laptop or phone.
+Any static host works (`python -m http.server` too). Open the printed `http://localhost:3000` URL. Download PNG saves a file as usual.
+
+### On a phone: use an HTTPS host
+
+Phones need HTTPS to get the share sheet that saves straight to Photos. `navigator.share` and `navigator.canShare` only exist in a secure context (HTTPS or `localhost`).
+
+If a phone opens the page from your laptop over the LAN (`npx serve .` then `http://192.168.x.x:3000`), that is plain `http://`, which is not secure. The page still works, but there is no share sheet: the PNG is downloaded instead. On iPhone that lands in Files (Downloads), not Photos, and you then save it to Photos by hand.
+
+So for the team, put the folder on an HTTPS static host once and share the link. It is a static site with no build step:
+
+- **GitHub Pages**: push the repo to GitHub, then Settings > Pages > deploy from the `main` branch, root folder. The site is served at `https://<user>.github.io/<repo>/`.
+- **Netlify**: drag the project folder onto https://app.netlify.com/drop, or connect the repo with an empty build command and publish directory `.`.
+- **Vercel**: run `npx vercel` in the folder (or import the repo in the dashboard) with the framework preset "Other" and no build command.
+
+On the HTTPS page, Download PNG opens the share sheet (Save Image goes to Photos). If the browser blocks the sheet because the export took too long after the tap, the button changes to **Share / Save image**: tap it once more to share the image that was already made.
 
 The export library (`vendor/html-to-image.js`) and the Inter font (`fonts/inter-var.woff2`) are vendored, so the page makes no network calls at runtime.
 
 ## Test
+
+Needs Node 22 or newer (the test script uses a quoted glob).
 
 ```sh
 npm install
