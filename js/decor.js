@@ -143,23 +143,21 @@ function topCluster(H) {
     // long swooshes cross the block
     tube(`M-60 ${y(0.26)} C180 ${y(-0.1)} 340 ${y(0.62)} 580 ${y(0.24)} S920 ${y(0.34)} 1140 ${y(0.02)}`, 56),
     tube(`M-40 ${y(0.98)} C240 ${y(0.64)} 600 ${y(1.16)} 1120 ${y(0.7)}`, 46, 'lr-holo-b'),
-    // big ones: a few large shapes bleeding off the edges
-    cube(40, y(0.12), 150, 8), cube(1010, y(0.5), 140, 12), blob(160, y(0.42), 112, -12), blob(900, y(0.28), 118, 20),
-    coin(380, y(0.02), 160, 58, 40, -6), coin(700, y(0.9), 150, 54, 38, 8),
-    star(870, y(0.07), 130, -8, 'lr-holo-b'), star(60, y(0.86), 110, 10),
-    // medium
-    cube(570, y(0.06), 58, -10), cube(150, y(0.7), 64, -6), blob(520, y(0.66), 62, 8), blob(1000, y(0.68), 58, -20),
-    star(300, y(0.17), 62, 8), star(940, y(0.9), 60, 0), star(1030, y(0.2), 48, -6),
+    // HUGE: four giant shapes, cut by the edges, that fill most of the block
+    cube(40, y(0.3), 300, 8),
+    star(960, y(0.34), 300, -8, 'lr-holo-b'),
+    coin(330, y(1.0), 360, 130, 70, -4),
+    blob(-50, y(0.9), 240, 20),
+    ring(1080, y(0.9), 240, 180, -14, 76, 'lr-holo-b', 'lr-holo-c'),
     // spiral spring
-    spiral(930, y(0.14), 96, 3, 20),
-    // a couple of rings for continuity
-    ring(1050, y(0.32), 104, 144, 14, 40, 'lr-holo-a', 'lr-holo-c'), ring(20, y(0.56), 100, 140, -10, 38, 'lr-holo-b', 'lr-holo-c'),
-    // small: confetti between the big ones
-    cube(380, y(0.46), 34, 14), cube(760, y(0.5), 28, -12), cube(250, y(0.1), 30, 20), cube(660, y(0.97), 30, 6),
-    star(450, y(0.93), 30, 14, 'lr-holo-b'), star(215, y(0.3), 24, 0), star(640, y(0.4), 22, 20), star(800, y(0.18), 26, -14),
-    star(480, y(0.3), 18, 0), star(990, y(0.97), 22, 10),
-    pearl(446, y(0.14), 18), pearl(690, y(0.44), 14), pearl(330, y(0.58), 16), pearl(980, y(0.6), 20), pearl(120, y(0.24), 14),
-    pearl(570, y(0.28), 10), pearl(860, y(0.6), 12), pearl(40, y(0.7), 16), pearl(780, y(0.98), 14), pearl(400, y(0.75), 10),
+    spiral(560, y(0.1), 90, 3, 18),
+    // NOT huge: small confetti scattered everywhere
+    cube(380, y(0.46), 34, 14), cube(760, y(0.5), 28, -12), cube(250, y(0.1), 30, 20), cube(660, y(0.97), 30, 6), cube(120, y(0.62), 36, -8), cube(900, y(0.62), 32, 16),
+    star(450, y(0.93), 30, 14, 'lr-holo-b'), star(215, y(0.3), 24, 0), star(640, y(0.4), 22, 20), star(800, y(0.2), 28, -14),
+    star(480, y(0.3), 18, 0), star(990, y(0.97), 22, 10), star(330, y(0.62), 26, 8), star(70, y(0.5), 30, -10), star(780, y(0.76), 22, 0),
+    blob(440, y(0.78), 30, 10), blob(920, y(0.42), 28, -16), blob(190, y(0.5), 26, 24),
+    pearl(446, y(0.14), 18), pearl(690, y(0.44), 14), pearl(330, y(0.4), 16), pearl(980, y(0.6), 20), pearl(120, y(0.24), 14),
+    pearl(570, y(0.28), 10), pearl(860, y(0.64), 12), pearl(40, y(0.7), 16), pearl(780, y(0.98), 14), pearl(400, y(0.75), 10), pearl(620, y(0.7), 18),
   ];
 }
 
