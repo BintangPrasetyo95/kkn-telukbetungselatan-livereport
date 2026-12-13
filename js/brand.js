@@ -72,15 +72,14 @@ export function buildBrand() {
   );
   root.appendChild(burst);
 
-  // PERIODE 1: a luggage-tag card (punched hole, mint face, deep jade edge) with the number in a lime disc,
+  // PERIODE 1: a luggage-tag card (punched hole, mint face, deep jade edge) with a big plain number,
   // tucked under the ribbon's right end, over its edge but clear of its lettering
   const period = svg('g', { transform: 'rotate(-3 576 272)', filter: 'url(#lr-sticker-shadow)' });
   period.append(
     svg('path', { d: 'M474 246 H688 a16 16 0 0 1 16 16 V282 a16 16 0 0 1 -16 16 H474 L444 272 Z', fill: 'url(#lr-mintstar)', stroke: JADE_DEEP, 'stroke-width': 5, 'stroke-linejoin': 'round' }),
     svg('circle', { cx: 474, cy: 272, r: 6.5, fill: JADE_DEEP }),
     svg('text', { x: 557, y: 282, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 800, 'font-size': 26, fill: JADE_DEEP, textLength: 122, lengthAdjust: 'spacingAndGlyphs' }, 'PERIODE'),
-    svg('circle', { cx: 660, cy: 272, r: 22, fill: 'url(#lr-lime)', stroke: JADE_DEEP, 'stroke-width': 4 }),
-    svg('text', { x: 660, y: 283, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 31, fill: JADE_DEEP }, '1'),
+    svg('text', { x: 654, y: 286, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 38, fill: JADE_DEEP }, '1'),
   );
   root.appendChild(period);
 
