@@ -14,7 +14,7 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 const LAYOUTS = ['frame', 'photo', 'announcement', 'stats'];
 
 /** The two logo files baked into the frame layout. Replace the files to replace the logos. */
-const LOGO_FILES = ['assets/logos/logo-1.png', 'assets/logos/logo-2.png'];
+const LOGO_FILES = ['assets/logos/logo-3.png', 'assets/logos/logo-2.png', 'assets/logos/logo-1.png']; // left to right: logo 3 is the leftmost
 /** Loads of logo images still in flight, so an export can wait for them (see logosSettled). */
 const pendingLogos = new Set();
 

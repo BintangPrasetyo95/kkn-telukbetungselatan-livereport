@@ -257,7 +257,7 @@ test('frame: structure, constant texts and logos', async () => {
   assert.equal(await page.getAttribute('#story .brand', 'aria-hidden'), 'true');
   assert.equal(await page.locator('#story .tag-lime').textContent(), 'REPORT');
   assert.equal(await page.locator('#story .hero-title').evaluate((e) => e.textContent.includes('Live')), true, 'script word');
-  assert.equal(await page.locator('#story .logos .logo').count(), 2);
+  assert.equal(await page.locator('#story .logos .logo').count(), 3);
   // the brand is a sticker pile, not a glass card
   assert.deepEqual(await page.locator('#story .brand text').allTextContents(), ['TELUK BETUNG SELATAN', 'KKN', '2027']);
   assert.equal(await page.locator('#story .cardcap').count(), 0);
@@ -379,9 +379,9 @@ test('frame: only the date tile and the logo pill blur the backdrop', async () =
 });
 
 test('frame: logos load into white round chips; a failed logo file hides its chip and keeps the photo', async () => {
-  // normal: both logo files load, contained inside a white round chip
+  // normal: all three logo files load, contained inside a white round chip
   await withEditor({}, async (p) => {
-    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
       && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
     const chip = await p.evaluate(() => {
       const el = document.querySelector('#story .logo');
@@ -391,7 +391,7 @@ test('frame: logos load into white round chips; a failed logo file hides its chi
     });
     assert.match(chip.bg, /rgb\(255, 255, 255\)/);
     assert.equal(chip.fit, 'contain');
-    assert.ok(Math.abs(chip.w - chip.h) < 1 && chip.w >= 80, `chip is a circle: ${JSON.stringify(chip)}`);
+    assert.ok(Math.abs(chip.w - chip.h) < 1 && chip.w >= 70, `chip is a circle: ${JSON.stringify(chip)}`);
     assert.ok(parseFloat(chip.radius) >= chip.w / 2 - 1 || chip.radius.includes('%'), `round: ${chip.radius}`);
   });
 
@@ -439,7 +439,7 @@ test('frame: logos load into white round chips; a failed logo file hides its chi
 
 test('editor: frame export keeps the logos, the stickers and the decor at 1080x1920', async () => {
   await withEditor({}, async (p) => {
-    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
       && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
     assert.equal(await p.getAttribute('#story', 'data-layout'), 'frame');
     const { buf } = await exportViaButton(p);
@@ -511,24 +511,33 @@ test('frame: logo chips stay hidden until their image loads, and an early export
       pill: document.querySelector('#story .logos').offsetParent !== null,
       imgs: document.querySelectorAll('#story .logo img').length,
     }));
-    assert.deepEqual(early, { chips: 2, visible: 0, pill: false, imgs: 0 }, 'no empty white discs before the logos load');
+    assert.deepEqual(early, { chips: 3, visible: 0, pill: false, imgs: 0 }, 'no empty white discs before the logos load');
     // the export starts while the logos are still loading
     const { buf } = await exportViaButton(p, 30000);
     assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
     const ink = await logoInk(p, buf);
-    assert.equal(ink.length, 2);
+    assert.equal(ink.length, 3);
     for (const n of ink) assert.ok(n > 30, `logo is in the PNG, not an empty disc: ${JSON.stringify(ink)}`);
     // without the wait the copy has no chip at all: the dark frosted band would count as "ink", so also
     // require the white chip fill next to the artwork
     const fill = await logoChipFill(p, buf);
-    assert.equal(fill.length, 2);
+    assert.equal(fill.length, 3);
     for (const px of fill) assert.ok(px.every((v) => v > 225), `a white logo chip is in the PNG: ${JSON.stringify(fill)}`);
   });
 });
 
+test('frame: the logos run logo 3, logo 2, logo 1 from left to right', async () => {
+  await render(frameReport());
+  await page.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3);
+  const files = await page.locator('#story .logo img').evaluateAll((imgs) => imgs.map((i) => i.getAttribute('src').split('/').pop()));
+  assert.deepEqual(files, ['logo-3.png', 'logo-2.png', 'logo-1.png']);
+  const xs = await page.locator('#story .logo').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+  assert.ok(xs[0] < xs[1] && xs[1] < xs[2], `chips are laid out left to right: ${xs}`);
+});
+
 test('frame: a re-render shows already loaded logos at once (no blink while typing)', async () => {
   await render(frameReport());
-  await page.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+  await page.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
     && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
   // second render in the same task: the images are cached, so nothing may wait for a queued load event
   const sync = await page.evaluate((r) => {
@@ -539,21 +548,21 @@ test('frame: a re-render shows already loaded logos at once (no blink while typi
     };
   }, frameReport());
   assert.equal(sync.pillHidden, false, 'logo pill visible right after the render');
-  assert.deepEqual(sync.chips, [{ hidden: false, img: 1 }, { hidden: false, img: 1 }]);
+  assert.deepEqual(sync.chips, [{ hidden: false, img: 1 }, { hidden: false, img: 1 }, { hidden: false, img: 1 }]);
 });
 
 test('frame: a transient logo failure is not remembered across re-renders', async () => {
   let calls = 0;
   await withEditor({
     setup: async (context) => {
-      await context.route('**/assets/logos/*', (route) => (++calls <= 2 ? route.abort() : route.continue()));
+      await context.route('**/assets/logos/*', (route) => (++calls <= 3 ? route.abort() : route.continue()));
     },
   }, async (p) => {
     await p.waitForTimeout(500);
     assert.equal(await p.evaluate(() => [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length), 0);
     await p.fill('[name=title]', 'Judul baru');
-    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2);
-    assert.equal(await p.evaluate(() => [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length), 2);
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3);
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length), 3);
   });
 });
 
@@ -634,7 +643,7 @@ async function exportFrame(kind) {
     await p.fill('[name=location]', 'Balai Desa Kota Karang');
     await p.fill('[name=time]', '09.30 WIB');
     await p.fill('[name=dayNo]', '12');
-    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
       && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
     const boxes = await p.evaluate(() => {
       const story = document.getElementById('story').getBoundingClientRect();

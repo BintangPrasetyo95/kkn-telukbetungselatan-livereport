@@ -32,7 +32,7 @@ The export library (`vendor/html-to-image.js`) and the fonts (`fonts/`: Inter, B
 
 ## Logos
 
-The Frame layout shows two logos in white round chips (top right). Replace `assets/logos/logo-1.png` and `assets/logos/logo-2.png` with your own files (keep the names). 256 px wide or more is recommended: the logo is shown about 70 px wide in the story, and the story is exported at full size, so small files look soft (the sample files are only about 24 px wide). Each logo is cropped into its white round chip, so keep the artwork away from the corners; a square image works best. If a file is missing or cannot be loaded, its chip is simply left out.
+The Frame layout shows three logos in white round chips (right edge). Replace `assets/logos/logo-1.png`, `logo-2.png` and `logo-3.png` with your own files (keep the names). 256 px wide or more is recommended: the logo is shown about 50 px wide in the story, and the story is exported at full size, so small files look soft (the sample files are only about 24 px wide). Each logo is cropped into its white round chip, so keep the artwork away from the corners; a square image works best. If a file is missing or cannot be loaded, its chip is simply left out.
 
 ## Test
 
