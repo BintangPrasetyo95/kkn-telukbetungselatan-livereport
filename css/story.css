@@ -330,7 +330,7 @@
 }
 
 /* ---------- frame ----------
-   Four frosted bands around a crisp photo window (x 60..1020, y 120..1440), tilted stickers, a logo
+   Four frosted bands around a crisp photo window (x 100..980, y 90..1695, measured from the reference), tilted stickers, a logo
    pill, a photo strip and two plates. Everything is positioned in canvas px. Every blurred element
    is a .glass so the export frost layer (see below) covers it. The stickers are tilted, and a frost
    box cannot follow a rotation, so they are tinted flat instead of blurred. */
@@ -351,18 +351,18 @@
   -webkit-backdrop-filter: blur(34px) saturate(125%);
   backdrop-filter: blur(34px) saturate(125%);
 }
-#story[data-layout="frame"] .band-top { left: 0; top: 0; width: 1080px; height: 120px; }
-#story[data-layout="frame"] .band-bottom { left: 0; top: 1440px; width: 1080px; height: 480px; }
-#story[data-layout="frame"] .band-left { left: 0; top: 120px; width: 60px; height: 1320px; }
-#story[data-layout="frame"] .band-right { left: 1020px; top: 120px; width: 60px; height: 1320px; }
+#story[data-layout="frame"] .band-top { left: 0; top: 0; width: 1080px; height: 90px; }
+#story[data-layout="frame"] .band-bottom { left: 0; top: 1695px; width: 1080px; height: 225px; }
+#story[data-layout="frame"] .band-left { left: 0; top: 90px; width: 100px; height: 1605px; }
+#story[data-layout="frame"] .band-right { left: 980px; top: 90px; width: 100px; height: 1605px; }
 
 /* the window itself is empty: the photo shows through. Only its edge is drawn. */
 #story[data-layout="frame"] .window {
   position: absolute;
-  left: 60px;
-  top: 120px;
-  width: 960px;
-  height: 1320px;
+  left: 100px;
+  top: 90px;
+  width: 880px;
+  height: 1605px;
   border: 2px solid rgba(255, 255, 255, .55);
   box-shadow: 0 0 46px rgba(var(--ink-shadow), .4);
   pointer-events: none;
@@ -413,7 +413,7 @@
 /* logo pill with two white round chips */
 #story[data-layout="frame"] .logos {
   position: absolute;
-  right: 30px;
+  right: 70px;
   top: 272px;
   width: auto;
   max-height: none;

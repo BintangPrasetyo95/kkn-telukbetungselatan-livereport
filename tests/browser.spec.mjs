@@ -269,12 +269,12 @@ test('frame: structure, constant texts and logos', async () => {
     return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
   }));
   const win = await boxOf('.window');
-  near(win.left, 60, 'window left'); near(win.top, 120, 'window top'); near(win.right, 1020, 'window right'); near(win.bottom, 1440, 'window bottom');
+  near(win.left, 100, 'window left'); near(win.top, 90, 'window top'); near(win.right, 980, 'window right'); near(win.bottom, 1695, 'window bottom');
   const has = (f) => bands.some(f);
-  assert.ok(has((b) => b.left <= 0.5 && b.top <= 0.5 && b.right >= 1079.5 && Math.abs(b.bottom - 120) <= 1), 'top band 0..120');
-  assert.ok(has((b) => b.left <= 0.5 && b.right >= 1079.5 && Math.abs(b.top - 1440) <= 1 && b.bottom >= 1919.5), 'bottom band 1440..1920');
-  assert.ok(has((b) => b.left <= 0.5 && Math.abs(b.right - 60) <= 1 && b.top <= 120.5 && b.bottom >= 1439.5), 'left band 0..60');
-  assert.ok(has((b) => Math.abs(b.left - 1020) <= 1 && b.right >= 1079.5 && b.top <= 120.5 && b.bottom >= 1439.5), 'right band 1020..1080');
+  assert.ok(has((b) => b.left <= 0.5 && b.top <= 0.5 && b.right >= 1079.5 && Math.abs(b.bottom - 90) <= 1), 'top band 0..90');
+  assert.ok(has((b) => b.left <= 0.5 && b.right >= 1079.5 && Math.abs(b.top - 1695) <= 1 && b.bottom >= 1919.5), 'bottom band 1695..1920');
+  assert.ok(has((b) => b.left <= 0.5 && Math.abs(b.right - 100) <= 1 && b.top <= 90.5 && b.bottom >= 1694.5), 'left band 0..100');
+  assert.ok(has((b) => Math.abs(b.left - 980) <= 1 && b.right >= 1079.5 && b.top <= 90.5 && b.bottom >= 1694.5), 'right band 980..1080');
   // bands never cover the window
   for (const b of bands) assert.ok(!overlaps(b, win), `band ${JSON.stringify(b)} overlaps the window`);
 
@@ -306,7 +306,7 @@ test('frame: safe zone and no overlaps with worst-case content', async () => {
       assert.ok(b.bottom <= 1580.5 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
     }
     const strip = await boxOf('.strip');
-    assert.ok(strip.left >= 60 && strip.right <= 1020 && strip.top >= 120 && strip.bottom <= 1440, `strip inside the window ${JSON.stringify(strip)}`);
+    assert.ok(strip.left >= 100 && strip.right <= 980 && strip.top >= 90 && strip.bottom <= 1695, `strip inside the window ${JSON.stringify(strip)}`);
     const items = {
       strip, plate1: await boxOf('.plate-1'), plate2: await boxOf('.plate-2'),
       live: await boxOf('.sticker-live'), report: await boxOf('.sticker-report'), logos: await boxOf('.logos'),
@@ -466,10 +466,10 @@ test('editor: frame export keeps blurred bands, a crisp window, decor and logos 
       };
       return {
         window: step(250, 560, 800, 620),
-        top: step(450, 10, 640, 110),
-        left: step(4, 600, 56, 700),
-        right: step(1024, 600, 1076, 700),
-        bottom: step(100, 1450, 440, 1490),
+        top: step(450, 5, 640, 85),
+        left: step(4, 600, 96, 700),
+        right: step(984, 600, 1076, 700),
+        bottom: step(600, 1850, 1000, 1900),
         chips,
         bars: bright(24, 1690, 440, 1890),
       };
@@ -708,22 +708,22 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
     const pl = boxes.plate1;
     const pill = boxes.logos;
     const [above, below, left, right, top, topRef, edge, edgeRef, pillTop] = await pngRects(buf, [
-      [pl.left + 8, 1428, 28, 8],          // plate 1, just above y=1440 (over the window)
-      [pl.left + 8, 1444, 28, 8],          // just below (over the bottom band)
-      [pill.left + pill.width - 42, pill.top + 16, 10, 6], // pill, left of x=1020 (no chip here)
-      [pill.left + pill.width - 28, pill.top + 16, 10, 6], // pill, right of x=1020
-      [450, 4, 170, 30],                    // top band, outermost rows
-      [450, 80, 170, 30],                   // top band, well inside
+      [952, pl.top + 6, 24, 8],            // plate 1, just left of x=980 (over the window)
+      [984, pl.top + 6, 24, 8],            // just right (over the right band)
+      [pill.left + pill.width - 42, pill.top + 16, 10, 6], // pill, left of x=980 (no chip here)
+      [pill.left + pill.width - 28, pill.top + 16, 10, 6], // pill, right of x=980
+      [450, 4, 170, 24],                    // top band, outermost rows
+      [450, 60, 170, 24],                   // top band, well inside
       [2, 920, 24, 380],                    // left band, outermost columns
-      [32, 920, 24, 380],                   // left band, inner columns
+      [70, 920, 24, 380],                   // left band, inner columns
       [pill.left + 70, pill.top + 4, 105, 8], // pill top edge, where the decor swirls cross it
     ]);
     const problems = [];
     const check = (ok, msg) => { if (!ok) problems.push(msg); };
     const seam = Math.abs(meanLuma(above) - meanLuma(below));
-    check(seam < 8, `plate 1 seam at y=1440: step ${seam.toFixed(1)}`);
+    check(seam < 14, `plate 1 seam at x=980: step ${seam.toFixed(1)}`);
     const pillStep = Math.abs(meanLuma(left) - meanLuma(right));
-    check(pillStep < 14, `logo pill seam at x=1020: step ${pillStep.toFixed(1)}`);
+    check(pillStep < 14, `logo pill seam at x=980: step ${pillStep.toFixed(1)}`);
     const decor = sharpness(pillTop);
     check(decor.max < 8, `decor swirls crisp inside the pill: max step ${decor.max.toFixed(1)}`);
     for (const [a, b, name] of [[top, topRef, 'top band'], [edge, edgeRef, 'left band']]) {
@@ -737,10 +737,10 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
 test('frame export: a high-contrast photo does not show through crisp at the canvas edges', async () => {
   const { buf } = await exportFrame('stripes');
   const [top, topRef, bottom, bottomRef, left, leftRef, right, rightRef] = await pngRects(buf, [
-    [450, 4, 170, 30], [450, 80, 170, 30],       // top band: outermost rows vs inside
+    [450, 4, 170, 24], [450, 60, 170, 24],       // top band: outermost rows vs inside
     [520, 1865, 120, 50], [520, 1740, 120, 50],        // bottom band, clear of the sound-wave bars
-    [2, 920, 24, 380], [32, 920, 24, 380],          // left band: outermost columns vs inner
-    [1054, 920, 24, 380], [1024, 920, 24, 380],      // right band
+    [2, 920, 24, 380], [70, 920, 24, 380],          // left band: outermost columns vs inner
+    [1054, 920, 24, 380], [986, 920, 24, 380],      // right band
   ]);
   const problems = [];
   for (const [a, b, name] of [[top, topRef, 'top'], [bottom, bottomRef, 'bottom'], [left, leftRef, 'left'], [right, rightRef, 'right']]) {

@@ -56,7 +56,7 @@ A fourth layout, `frame`, becomes the default. `photo`, `announcement` and `stat
 
 ## Layout (1080x1920; text stays inside the existing safe zone y 250..1580, x 60..1020)
 - `.bg`: full-bleed photo (cover), or the jade gradient when there is no photo. A decor layer (SVG) sits above it: sparkles, dot grids, thin swirl outlines in the top band, and a mint sound-wave strip plus a soft wave shape in the bottom band. Decoration may sit in the Instagram UI zones; text may not.
-- Frame = four frosted jade glass bands (`.glass.band`: top, bottom, left, right) around a photo window x 60..1020, y 120..1440 (960x1320, enlarged from 900x1150 after review: "mid canvas too small"). Bands: top 0..120, bottom 1440..1920, left 0..60, right 1020..1080. The window shows the photo crisp. The bands show it blurred and jade-tinted. Square window corners, as in the reference.
+- Frame = four frosted jade glass bands (`.glass.band`: top, bottom, left, right) around a photo window x 100..980, y 90..1695 (880x1605, measured from the reference's white area; was 900x1150). Bands: top 0..90, bottom 1695..1920, left 0..100, right 980..1080. The window shows the photo crisp. The bands show it blurred and jade-tinted. Square window corners, as in the reference.
 - Top-left (y >= 262): two tilted glass stickers "LIVE" over "REPORT" with a small mic icon, overlapping the window's top-left corner.
 - Top-right (y >= 270): a glass pill with two round logo chips. Logos are baked in from `assets/logos/logo-1.png` and `logo-2.png` (the user's own files, supplied 2026-12-13). Replacing those two files replaces the logos. No upload UI.
 - Inside the window bottom: one glass strip with the program eyebrow and date, the title (2 lines max), the caption (2 lines max) and small chips for time and "Hari ke-N". Omitted entirely when all of those are empty.
@@ -72,7 +72,7 @@ A fourth layout, `frame`, becomes the default. `photo`, `announcement` and `stat
 The supplied logos are tiny (24x23 and 18x23 px). At roughly 100 px they will look soft. Replace `assets/logos/*.png` with files of 256 px or more for a crisp result. They have no alpha channel, so they sit inside white round chips.
 
 ## Decisions made by me (not the user's)
-- Window is portrait 960x1320 (3:4) so phone photos fit. Text stays in the safe zone (y 250..1580), so the stickers, logo pill and strip sit over the photo, as in the reference; plate 1 straddles the window's bottom edge.
+- Window is portrait 880x1605 so phone photos fit. Text stays in the safe zone (y 250..1580), so the stickers, logo pill, strip and both plates sit over the photo; the pill and the plates straddle the window's right edge.
 - Plate 1 is the fixed group name (as in the reference); the report title lives in the photo strip.
 
 ## Implementation notes (Task 4 review, 2026-12-13)
