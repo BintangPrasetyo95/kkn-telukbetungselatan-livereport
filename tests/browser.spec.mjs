@@ -259,7 +259,7 @@ test('frame: structure, constant texts and logos', async () => {
   assert.equal(await page.locator('#story .hero-title').evaluate((e) => e.textContent.includes('Live')), true, 'script word');
   assert.equal(await page.locator('#story .logos .logo').count(), 3);
   // the brand is a sticker pile, not a glass card
-  assert.deepEqual(await page.locator('#story .brand text').allTextContents(), ['TELUK BETUNG SELATAN', 'KKN', '2027', 'PERIODE 1']);
+  assert.deepEqual(await page.locator('#story .brand text').allTextContents(), ['TELUK BETUNG SELATAN', 'KKN', '2027', 'PERIODE', '1']);
   assert.equal(await page.locator('#story .cardcap').count(), 0);
   // earlier chrome is gone
   for (const sel of ['.band', '.window', '.strip', '.plate', '.sticker', '.top', '.card', '.stage', '.cardcap']) assert.equal(await page.locator('#story ' + sel).count(), 0, sel);

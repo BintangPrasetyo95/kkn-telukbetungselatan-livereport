@@ -1,5 +1,5 @@
 // The frame layout's brand cluster: "KKN Teluk Betung Selatan 2027" as a pile of die-cut stickers
-// (lime KKN tag, jade ribbon, 2027 starburst, a small PERIODE 1 pill, sparkles). Static SVG built from constant
+// (lime KKN tag, jade ribbon, 2027 starburst, a PERIODE 1 tag, sparkles). Static SVG built from constant
 // text and numbers; it takes no user input. Plain paint only, so the PNG export matches the preview.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -72,11 +72,15 @@ export function buildBrand() {
   );
   root.appendChild(burst);
 
-  // PERIODE 1: a small lime pill tucked under the ribbon's right end, over its edge but clear of its lettering
-  const period = svg('g', { transform: 'rotate(-3 572 272)', filter: 'url(#lr-sticker-shadow)' });
+  // PERIODE 1: a luggage-tag card (punched hole, mint face, deep jade edge) with the number in a lime disc,
+  // tucked under the ribbon's right end, over its edge but clear of its lettering
+  const period = svg('g', { transform: 'rotate(-3 576 272)', filter: 'url(#lr-sticker-shadow)' });
   period.append(
-    svg('rect', { x: 452, y: 248, width: 240, height: 48, rx: 24, fill: 'url(#lr-lime)', stroke: '#FFFFFF', 'stroke-width': 6 }),
-    svg('text', { x: 572, y: 281, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 800, 'font-size': 25, fill: JADE_DEEP, textLength: 190, lengthAdjust: 'spacingAndGlyphs' }, 'PERIODE 1'),
+    svg('path', { d: 'M474 246 H688 a16 16 0 0 1 16 16 V282 a16 16 0 0 1 -16 16 H474 L444 272 Z', fill: 'url(#lr-mintstar)', stroke: JADE_DEEP, 'stroke-width': 5, 'stroke-linejoin': 'round' }),
+    svg('circle', { cx: 474, cy: 272, r: 6.5, fill: JADE_DEEP }),
+    svg('text', { x: 557, y: 282, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 800, 'font-size': 26, fill: JADE_DEEP, textLength: 122, lengthAdjust: 'spacingAndGlyphs' }, 'PERIODE'),
+    svg('circle', { cx: 660, cy: 272, r: 22, fill: 'url(#lr-lime)', stroke: JADE_DEEP, 'stroke-width': 4 }),
+    svg('text', { x: 660, y: 283, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 31, fill: JADE_DEEP }, '1'),
   );
   root.appendChild(period);
 
