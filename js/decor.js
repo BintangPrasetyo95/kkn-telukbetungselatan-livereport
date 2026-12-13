@@ -66,6 +66,56 @@ function bar(front, side, edge) {
   ]);
 }
 
+/** A glossy pearl. */
+function pearl(cx, cy, r) {
+  return node('ellipse', { cx, cy, rx: r, ry: r * 1.08, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 });
+}
+
+/**
+ * A thick glass bar from (x, y) with the given length and angle: side wall under, face on top, white edge.
+ * @param {number} x @param {number} y @param {number} len @param {number} wid @param {number} rot degrees
+ */
+function slab(x, y, len, wid, rot) {
+  const d = Math.round(wid * 0.55);
+  return node('g', { transform: `rotate(${rot} ${x} ${y})` }, [
+    node('rect', { x: x + d * 0.5, y: y + d, width: len, height: wid, rx: wid * 0.18, fill: 'url(#lr-holo-c)' }),
+    node('rect', { x, y, width: len, height: wid, rx: wid * 0.18, fill: 'url(#lr-holo-a)' }),
+    node('path', { d: `M${x + 8} ${y + 4} H${x + len * 0.7}`, stroke: '#fff', 'stroke-opacity': 0.8, 'stroke-width': 3, 'stroke-linecap': 'round', fill: 'none' }),
+  ]);
+}
+
+/**
+ * The top cluster: rings, slabs and pearls piled behind the whole title block (about three quarters of
+ * the area is covered), spread over the region from the top edge to just under the title.
+ * @param {number} H height of that region
+ */
+function topCluster(H) {
+  const y = (f) => Math.round(f * H);
+  return [
+    // slabs first, so rings and pearls sit over them
+    slab(-40, y(0.30), 360, 70, -24),
+    slab(620, y(0.12), 340, 62, 18),
+    slab(380, y(0.74), 380, 66, -9),
+    slab(760, y(0.62), 330, 58, 26),
+    // rings
+    ring(40, y(0.08), 130, 84, -20, 38, 'lr-holo-a', 'lr-holo-c'),
+    ring(300, y(0.02), 150, 76, 9, 36, 'lr-holo-b', 'lr-holo-c'),
+    ring(570, y(0.03), 150, 78, 6, 36, 'lr-holo-a', 'lr-holo-c'),
+    ring(860, y(0.05), 136, 92, -12, 40, 'lr-holo-b', 'lr-holo-c'),
+    ring(1050, y(0.30), 112, 152, 14, 42, 'lr-holo-a', 'lr-holo-c'),
+    ring(20, y(0.52), 104, 146, -10, 40, 'lr-holo-b', 'lr-holo-c'),
+    ring(250, y(0.40), 92, 62, 24, 28, 'lr-holo-a', 'lr-holo-c'),
+    ring(540, y(0.88), 130, 72, -8, 34, 'lr-holo-b', 'lr-holo-c'),
+    ring(840, y(0.38), 96, 124, 18, 34, 'lr-holo-a', 'lr-holo-c'),
+    ring(1040, y(0.78), 110, 78, -14, 34, 'lr-holo-b', 'lr-holo-c'),
+    ring(120, y(0.92), 120, 80, 12, 34, 'lr-holo-a', 'lr-holo-c'),
+    // pearls
+    pearl(446, y(0.14), 24), pearl(792, y(0.12), 42), pearl(180, y(0.22), 34), pearl(960, y(0.14), 30),
+    pearl(690, y(0.44), 28), pearl(60, y(0.74), 38), pearl(980, y(0.56), 44), pearl(330, y(0.55), 22),
+    pearl(740, y(0.94), 32), pearl(1020, y(0.94), 26),
+  ];
+}
+
 /**
  * @param {number} [heroBottom] y where the title ends; the glass dish behind it grows to cover it
  * @returns {SVGSVGElement} 1080x1920 decor layer: no pointer events, hidden from assistive tech
@@ -76,9 +126,10 @@ export function buildDecor(heroBottom = 560) {
   }));
   svg.style.pointerEvents = 'none';
 
-  // the dish is centred on the title block and reaches a little past it
-  const dishR = Math.max(300, Math.round((heroBottom + 60) / 2));
-  const dishY = Math.round(heroBottom + 60 - dishR);
+  const H = Math.max(560, heroBottom + 60);
+  // the dish sits OVER the cluster and tints it deep jade, so the white title keeps its contrast
+  const dishR = Math.max(300, Math.round(H / 2));
+  const dishY = Math.round(H - dishR);
   const dish = node('g', {}, [
     node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'url(#lr-dish)', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2.5 }),
     node('ellipse', { cx: 330, cy: dishY, rx: 610, ry: dishR - 48, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.22, 'stroke-width': 2 }),
@@ -87,21 +138,12 @@ export function buildDecor(heroBottom = 560) {
 
   svg.append(
     defs(),
+    ...topCluster(H),
     dish,
-    // top: a ring cut by the top edge, a pearl, and a small ring tucked under the title's right end
-    ring(560, 14, 150, 76, 7, 36, 'lr-holo-b', 'lr-holo-c'),
-    node('ellipse', { cx: 792, cy: 62, rx: 40, ry: 44, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 }),
-    node('ellipse', { cx: 446, cy: 74, rx: 22, ry: 24, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 }),
-    // top right: a 3D bar coming in from the edge
-    bar('860,110 1080,70 1080,210 910,262', '860,110 910,262 910,346 860,196', '860,110 1080,70'),
-    // right edge, just below the title: a ring cut by the edge
-    ring(1056, Math.min(heroBottom + 120, 900), 104, 150, 14, 42, 'lr-holo-a', 'lr-holo-c'),
-    // left middle: a ring cut by the edge
-    ring(30, 840, 118, 168, -16, 46),
     // bottom left: a diagonal bar
     bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
     // bottom right, partly behind the date tile: a ring and a pearl
-    node('ellipse', { cx: 1000, cy: 1850, rx: 66, ry: 74, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 }),
+    pearl(1000, 1850, 66),
     ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c'),
   );
   return svg;
