@@ -397,7 +397,7 @@
   border-radius: 10px;
 }
 #story .sticker-live {
-  left: 84px;
+  left: 112px;
   top: 44px;
   padding: 14px 40px 20px;
   font-size: 104px;
@@ -409,7 +409,7 @@
   transform: rotate(-3deg);
 }
 #story .sticker-report {
-  left: 84px;
+  left: 86px;
   top: 172px;
   padding: 12px 36px 17px;
   font-size: 70px;
@@ -527,20 +527,21 @@
 }
 #story[data-layout="frame"] .chip .icon { width: 28px; height: 28px; }
 
-/* Bottom band: the wordmark and the place, set as type on the glass and left-aligned to the text edge of
-   the info sheet (x 148). No boxes. */
+/* Bottom band: the wordmark and the place, set as type on the glass and right-aligned to the text edge of
+   the info sheet (x 932). The sound-wave bars fill the left. No boxes. */
 #story[data-layout="frame"] .plate {
   position: absolute;
-  left: 148px;
+  right: 148px;
   width: auto;
   display: block;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: right;
 }
 #story[data-layout="frame"] .plate-1 {
   top: 1738px;
-  max-width: 784px;
+  max-width: 540px;
   font-family: var(--display);
   font-size: 80px;
   line-height: 84px;
@@ -551,7 +552,7 @@
 }
 #story[data-layout="frame"] .plate-2 {
   top: 1832px;
-  max-width: 784px;
+  max-width: 540px;
   font-size: 34px;
   line-height: 44px;
   font-weight: 500;

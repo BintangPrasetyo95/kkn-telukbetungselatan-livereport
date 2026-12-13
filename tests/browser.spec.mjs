@@ -293,10 +293,10 @@ test('frame: structure, constant texts and logos', async () => {
   assert.ok(pill.top >= 20 && pill.top <= 60 && Math.abs(pill.right - 1080) <= 1 && pill.left >= 780, `logo pill ${JSON.stringify(pill)}`);
   const p1 = await boxOf('.plate-1'); const p2 = await boxOf('.plate-2');
   const card = await boxOf('.strip');
-  // grid: the info sheet is flush with the window's sides and bottom; the wordmark and the place share the sheet's text edge
+  // grid: the info sheet is flush with the window's sides and bottom; the wordmark and the place share the sheet's right text edge
   near(card.left, 100, 'sheet left'); near(card.right, 980, 'sheet right'); near(card.bottom, 1695, 'sheet bottom');
-  const textLeft = await page.evaluate(() => document.querySelector('#story .strip .title').getBoundingClientRect().left);
-  assert.ok(Math.abs(p1.left - textLeft) <= 1 && Math.abs(p2.left - textLeft) <= 1, `wordmark and place start at the sheet's text edge ${textLeft}: ${p1.left}, ${p2.left}`);
+  const textRight = await page.evaluate(() => document.querySelector('#story .strip .date').getBoundingClientRect().right);
+  assert.ok(Math.abs(p1.right - 932) <= 1 && Math.abs(p2.right - 932) <= 1, `wordmark and place end at the sheet's text edge x=932: ${p1.right}, ${p2.right} (date ends at ${textRight})`);
   assert.ok(p1.top >= 1695 && p2.top >= p1.bottom && p2.bottom <= 1920, 'wordmark and place sit on the bottom band, clear of the window border');
   const flat = await page.evaluate(() => ['.plate-1', '.plate-2'].map((s) => { const cs = getComputedStyle(document.querySelector('#story ' + s)); return [cs.backgroundColor, cs.borderTopWidth, cs.boxShadow]; }));
   assert.deepEqual(flat, [['rgba(0, 0, 0, 0)', '0px', 'none'], ['rgba(0, 0, 0, 0)', '0px', 'none']], 'wordmark and place are type only, no boxes');
@@ -502,7 +502,7 @@ test('editor: frame export keeps blurred bands, a crisp window, decor and logos 
 test('frame: the mic body keeps its soft fill (not overridden by the outline style)', async () => {
   await render(frameReport());
   const body = await page.evaluate(() => {
-    const rect = document.querySelector('#story .decor g[transform^="translate(60 86)"] > rect');
+    const rect = document.querySelector('#story .decor g[transform^="translate(62 104)"] > rect');
     const cs = getComputedStyle(rect);
     return { fill: rect.getAttribute('fill'), opacity: rect.getAttribute('fill-opacity'), stroke: rect.getAttribute('stroke'), computedFill: cs.fill };
   });
@@ -746,9 +746,9 @@ test('frame export: a high-contrast photo does not show through crisp at the can
   const { buf } = await exportFrame('stripes');
   const [top, topRef, bottom, bottomRef, left, leftRef, right, rightRef] = await pngRects(buf, [
     [450, 4, 170, 24], [450, 60, 170, 24],       // top band: outermost rows vs inside
-    [520, 1865, 120, 50], [520, 1740, 120, 50],        // bottom band, clear of the sound-wave bars
+    [400, 1865, 100, 50], [400, 1745, 100, 50],        // bottom band, clear of the sound-wave bars
     [2, 920, 24, 380], [70, 920, 24, 380],          // left band: outermost columns vs inner
-    [1054, 920, 24, 380], [986, 920, 24, 380],      // right band
+    [1054, 700, 24, 280], [986, 700, 24, 280],      // right band (above the dot grid)
   ]);
   const problems = [];
   for (const [a, b, name] of [[top, topRef, 'top'], [bottom, bottomRef, 'bottom'], [left, leftRef, 'left'], [right, rightRef, 'right']]) {
