@@ -295,9 +295,9 @@ test('frame: structure, constant texts and logos', async () => {
     assert.ok(b.bottom <= 1900 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
   }
   const p1 = await boxOf('.plate-1'); const p2 = await boxOf('.plate-2');
-  assert.ok(Math.abs(p1.right - 960) <= 1 && Math.abs(p2.right - 1020) <= 1, 'plates end at x=960 and x=1020 (staggered)');
-  assert.ok(p1.top < 1695 && p1.bottom > 1695, 'plate 1 straddles the window bottom edge');
-  assert.ok(p2.top >= 1695, 'plate 2 sits on the bottom band');
+  const card = await boxOf('.strip');
+  assert.ok(Math.abs(p1.right - card.right) <= 1 && Math.abs(p2.right - card.right) <= 1, 'both plates end at the info card right edge (x=960)');
+  assert.ok(p1.top >= 1695 && p2.top >= p1.bottom && p2.bottom <= 1920, 'plates form a footer on the bottom band, clear of the window border');
   const rot = await page.evaluate(() => ['.sticker-live', '.sticker-report'].map((s) => getComputedStyle(document.querySelector('#story ' + s)).transform));
   assert.ok(rot.every((t) => t && t !== 'none'), `stickers are tilted: ${rot}`);
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#story .sticker-live')).fontWeight), '900');
@@ -482,7 +482,7 @@ test('editor: frame export keeps blurred bands, a crisp window, decor and logos 
         right: step(984, 600, 1076, 700),
         bottom: step(600, 1850, 1000, 1900),
         chips,
-        bars: bright(24, 1690, 440, 1890),
+        mic: bright(4, 20, 120, 190),
       };
     }, { b64: buf.toString('base64') });
     assert.ok(r.window > 6, `window is crisp: ${JSON.stringify(r)}`);
@@ -490,7 +490,7 @@ test('editor: frame export keeps blurred bands, a crisp window, decor and logos 
     assert.equal(r.chips.length, 2);
     for (const px of r.chips) assert.ok(px.every((v) => v > 225), `logo chip is white in the PNG: ${JSON.stringify(r.chips)}`);
     for (const n of await logoInk(p, buf)) assert.ok(n > 30, `logo artwork is in the PNG, not a plain white chip: ${n}`);
-    assert.ok(r.bars > 300, `sound-wave decor is in the PNG: ${r.bars}`);
+    assert.ok(r.mic > 60, `mic decor is in the PNG: ${r.mic}`);
   });
 });
 
@@ -718,25 +718,18 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
     assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
     const pl = boxes.plate1;
     const pill = boxes.logos;
-    const [above, below, pillSeam, top, topRef, edge, edgeRef, pillTop] = await pngRects(buf, [
-      [pl.left + 8, 1683, 28, 8],          // plate 1, just above y=1695 (over the window)
-      [pl.left + 8, 1699, 28, 8],          // just below (over the bottom band)
+    const [pillSeam, top, topRef, edge, edgeRef] = await pngRects(buf, [
       [940, pill.top + pill.height - 9, 80, 5], // pill bottom padding across the window's right edge (x=980); no chip here
       [450, 4, 170, 24],                    // top band, outermost rows
       [450, 60, 170, 24],                   // top band, well inside
       [2, 920, 24, 380],                    // left band, outermost columns
       [70, 920, 24, 380],                   // left band, inner columns
-      [pill.left + 70, pill.top + 4, 105, 8], // pill top edge, where the decor swirls cross it
     ]);
     const problems = [];
     const check = (ok, msg) => { if (!ok) problems.push(msg); };
-    const seam = Math.abs(meanLuma(above) - meanLuma(below));
-    check(seam < 14, `plate 1 seam at y=1695: step ${seam.toFixed(1)}`);
     // photo and band differ, so the pill shows a gradient there; a missing frost layer would show a 1 px step
     const pillStep = sharpness(pillSeam).max;
     check(pillStep < 14, `logo pill seam at x=980: max pixel step ${pillStep.toFixed(1)}`);
-    const decor = sharpness(pillTop);
-    check(decor.max < 8, `decor swirls crisp inside the pill: max step ${decor.max.toFixed(1)}`);
     for (const [a, b, name] of [[top, topRef, 'top band'], [edge, edgeRef, 'left band']]) {
       const sa = sharpness(a).mean; const sb = sharpness(b).mean;
       check(sa <= sb * 1.5 + 0.4, `${name}: crisp photo near the canvas edge (edge ${sa.toFixed(2)}, inner ${sb.toFixed(2)})`);

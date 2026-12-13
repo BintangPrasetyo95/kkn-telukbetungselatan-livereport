@@ -496,9 +496,9 @@
 }
 #story[data-layout="frame"] .chip .icon { width: 28px; height: 28px; }
 
-/* plates, bottom right, placed as in the reference: plate 1 (strong jade glass) straddles the window's
-   bottom edge, plate 2 (light mint glass) is staggered 60 px to the right on the bottom band. They are
-   outside Instagram's bottom safe zone on purpose, to match the reference; only the strip is kept inside it. */
+/* plates: a footer on the bottom band, both right-aligned to the info card's right edge (x=960), plate 1
+   (strong jade glass) over plate 2 (light mint glass). Nothing overlaps the window border. They sit below
+   Instagram's bottom safe zone on purpose (a footer); only the info card is kept inside it. */
 #story[data-layout="frame"] .plate {
   position: absolute;
   right: 60px;
@@ -512,12 +512,12 @@
   border-radius: 12px;
 }
 #story[data-layout="frame"] .plate-1 {
-  top: 1644px;
+  top: 1722px;
   right: 120px;
-  height: 132px;
-  max-width: 700px;
-  line-height: 130px;
-  font-size: 66px;
+  height: 100px;
+  max-width: 840px;
+  line-height: 98px;
+  font-size: 58px;
   font-weight: 800;
   letter-spacing: .03em;
   background:
@@ -529,11 +529,12 @@
   backdrop-filter: blur(30px) saturate(170%);
 }
 #story[data-layout="frame"] .plate-2 {
-  top: 1782px;
-  height: 86px;
-  max-width: 700px;
-  line-height: 84px;
-  font-size: 40px;
+  top: 1826px;
+  right: 120px;
+  height: 70px;
+  max-width: 840px;
+  line-height: 68px;
+  font-size: 36px;
   font-weight: 700;
   letter-spacing: .05em;
   color: var(--jade-deep);
