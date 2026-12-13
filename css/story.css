@@ -450,34 +450,43 @@
 }
 #story .logo[hidden], #story[data-layout="frame"] .logos[hidden] { display: none; }
 
-/* photo strip inside the window bottom */
+/* info card inside the window bottom: true jade glass (not grey), a divider under the header row */
 #story[data-layout="frame"] .strip {
   position: absolute;
   left: 120px;
   width: 840px;
   bottom: 340px;           /* y = 1580: the bottom of the safe zone, clear of plate 1 which starts at 1644 */
   max-height: 600px;
-  padding: 34px 40px 36px;
-  gap: 14px;
-  border-radius: 36px;
+  padding: 30px 44px 34px;
+  gap: 18px;
+  border-radius: 44px;
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, .1) 0%, rgba(255, 255, 255, .02) 100%),
-    rgba(11, 61, 51, .78);
-  -webkit-backdrop-filter: blur(30px) saturate(150%);
-  backdrop-filter: blur(30px) saturate(150%);
+    linear-gradient(160deg, rgba(47, 214, 164, .12) 0%, rgba(47, 214, 164, 0) 50%),
+    linear-gradient(180deg, rgba(9, 78, 64, .9) 0%, rgba(7, 50, 42, .92) 100%);
+  border: 1px solid rgba(255, 255, 255, .3);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, .4),
+    0 26px 60px rgba(var(--ink-shadow), .4);
+  -webkit-backdrop-filter: blur(30px) saturate(130%);
+  backdrop-filter: blur(30px) saturate(130%);
+}
+#story[data-layout="frame"] .strip .eyebrow {
+  padding-bottom: 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, .2);
 }
 #story[data-layout="frame"] .strip .program { font-size: 26px; }
 #story[data-layout="frame"] .strip .date { font-size: 24px; }
 #story[data-layout="frame"] .title {
-  font-size: 58px;
+  font-size: 56px;
   line-height: 1.12;
   letter-spacing: -.02em;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 #story[data-layout="frame"] .caption {
-  font-size: 31px;
-  line-height: 1.36;
+  font-size: 30px;
+  line-height: 1.38;
+  color: rgba(255, 255, 255, .92);
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
