@@ -417,34 +417,37 @@
 
 /* KKN Teluk Betung Selatan 2027: a pile of die-cut stickers (js/brand.js), with the report's details as
    sticker chips above it. Left side only; the date tile and the logos own the right. No glass here. */
-#story .brand { position: absolute; left: 36px; top: 1420px; overflow: visible; }
+#story .brand { position: absolute; left: 36px; top: 1450px; overflow: visible; }
 #story .infos {
   position: absolute;
-  left: 50px;
-  bottom: 520px;           /* the chips grow upward from y 1400, clear of the brand stickers */
-  width: 730px;
+  left: 44px;
+  bottom: 480px;           /* at most two compact rows, ending at y 1440 just above the brand stickers; the photo keeps y 520..1320 */
+  width: 742px;            /* stops short of the logo pill and date tile */
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 14px 12px;
+  gap: 10px 12px;
 }
 #story .info {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  max-width: 100%;
+  gap: 8px;
+  max-width: 100%;         /* a single long chip ends in an ellipsis */
   min-width: 0;
-  padding: 10px 22px 12px 18px;
+  padding: 8px 18px 10px 14px;
   border-radius: 20px;
   border: 3px solid #fff;
   font-family: var(--display);
   font-weight: 800;
-  font-size: 30px;
+  font-size: 27px;
   line-height: 1.05;
   color: var(--jade-deep);
   background: var(--mint);
   box-shadow: 0 10px 22px rgba(var(--ink-shadow), .36);
 }
+/* the two free-text chips share the first row (340 + 12 + 390 = 742), time and day share the second */
+#story .info-program { max-width: 340px; }
+#story .info-place { max-width: 390px; }
 #story .info:nth-child(1) { transform: rotate(-2deg); }
 #story .info:nth-child(2) { transform: rotate(1.5deg); }
 #story .info:nth-child(3) { transform: rotate(-1deg); }
@@ -453,7 +456,7 @@
 #story .info-time { background: #BFF1FA; }
 #story .info-day, #story .info-program { background: linear-gradient(180deg, var(--lime-a) 0%, var(--lime-b) 100%); }
 #story .info-program { background: var(--mint); }
-#story .info .icon { flex: none; width: 30px; height: 30px; fill: none; stroke: var(--jade-deep); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#story .info .icon { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--jade-deep); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #story .info-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* bottom bar: Instagram information on a solid pale jade bar */

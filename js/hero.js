@@ -10,9 +10,9 @@ export const HERO = Object.freeze({
   maxWidth: 940,  // widest a line may be
   top: 300,       // y of the first title line
   maxLines: 4,
-  maxHeight: 600, // total height of the title lines
-  maxSize: 200,
-  minSize: 60,
+  maxHeight: 170, // total height of the title lines: the hero must end by y 520 so the photo keeps the middle
+  maxSize: 180,
+  minSize: 36,
   charWidth: 0.9, // rough advance of Unbounded 900 capitals in em; textLength corrects the difference
 });
 

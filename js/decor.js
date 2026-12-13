@@ -161,30 +161,43 @@ function topCluster(H) {
   ];
 }
 
+/** Height of the title block; nothing decorative reaches below it except the faded edge. */
+const TOP_ZONE = 540;
+
 /**
- * @param {number} [heroBottom] y where the title ends; the glass dish behind it grows to cover it
+ * @param {number} [heroBottom] unused: the top zone has a fixed height (kept so callers need no change)
  * @returns {SVGSVGElement} 1080x1920 decor layer: no pointer events, hidden from assistive tech
  */
-export function buildDecor(heroBottom = 560) {
+export function buildDecor(heroBottom = 520) {
   const svg = /** @type {SVGSVGElement} */ (node('svg', {
     viewBox: '0 0 1080 1920', width: 1080, height: 1920, class: 'decor', 'aria-hidden': 'true', focusable: 'false',
   }));
   svg.style.pointerEvents = 'none';
 
-  const H = Math.max(560, heroBottom + 60);
+  // The top block is a fixed zone (y 0..TOP_ZONE) so the photo always keeps the middle of the canvas:
+  // the shapes are faded out at its lower edge instead of reaching into the photo.
+  const H = TOP_ZONE;
+  const fade = node('mask', { id: 'lr-top-fade', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 1080, height: H + 80 }, [
+    node('rect', { x: 0, y: 0, width: 1080, height: H + 80, fill: 'url(#lr-fade)' }),
+  ]);
+  const fadeGrad = node('linearGradient', { id: 'lr-fade', x1: 0, y1: 0, x2: 0, y2: 1 }, [
+    node('stop', { offset: 0, 'stop-color': '#fff' }),
+    node('stop', { offset: (H - 90) / (H + 80), 'stop-color': '#fff' }),
+    node('stop', { offset: 1, 'stop-color': '#000' }),
+  ]);
   // the dish sits OVER the cluster and tints it deep jade, so the white title keeps its contrast
-  const dishR = Math.max(300, Math.round(H / 2));
-  const dishY = Math.round(H - dishR);
+  const dishR = Math.round(H / 2);
+  const dishY = H - dishR;
   const dish = node('g', {}, [
     node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'url(#lr-dish)', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2.5 }),
     node('ellipse', { cx: 330, cy: dishY, rx: 610, ry: dishR - 48, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.22, 'stroke-width': 2 }),
-    node('path', { d: `M-250 ${dishY + 140} C-120 ${dishY + 330} 260 ${dishY + 370} 520 ${dishY + 280}`, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.5, 'stroke-width': 3, 'stroke-linecap': 'round' }),
   ]);
 
   svg.append(
     defs(),
-    ...topCluster(H),
-    dish,
+    fadeGrad,
+    fade,
+    node('g', { mask: 'url(#lr-top-fade)' }, [...topCluster(H), dish]),
     // bottom left: a diagonal bar
     bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
     // bottom right, partly behind the date tile: a ring and a pearl

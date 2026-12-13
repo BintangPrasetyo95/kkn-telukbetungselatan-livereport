@@ -33,10 +33,10 @@ function starburst(cx, cy, outer, inner, n) {
 /**
  * Sticker pile: a big KKN tag and a 2027 starburst on top, the place name on a wide ribbon below. They tilt
  * and overlap their edges, never their lettering, so every word stays readable.
- * @returns {SVGSVGElement} 740x300, class "brand"
+ * @returns {SVGSVGElement} 740x276, class "brand"
  */
 export function buildBrand() {
-  const root = /** @type {SVGSVGElement} */ (svg('svg', { class: 'brand', width: 740, height: 300, viewBox: '0 0 740 300', 'aria-hidden': 'true', focusable: 'false' }));
+  const root = /** @type {SVGSVGElement} */ (svg('svg', { class: 'brand', width: 740, height: 276, viewBox: '0 0 740 276', 'aria-hidden': 'true', focusable: 'false' }));
 
   const lime = svg('linearGradient', { id: 'lr-lime', x1: 0, y1: 0, x2: 0, y2: 1 });
   lime.append(svg('stop', { offset: 0, 'stop-color': '#E8FF9A' }), svg('stop', { offset: 1, 'stop-color': '#A8EC4A' }));
@@ -49,7 +49,7 @@ export function buildBrand() {
   root.appendChild(defs);
 
   // squiggle under the ribbon
-  root.appendChild(svg('path', { d: 'M420 286 q16 -16 32 0 t32 0 t32 0 t32 0 t32 0 t32 0', fill: 'none', stroke: '#D9FF70', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+  root.appendChild(svg('path', { d: 'M470 272 q14 -14 28 0 t28 0 t28 0 t28 0 t28 0 t28 0', fill: 'none', stroke: '#D9FF70', 'stroke-width': 9, 'stroke-linecap': 'round' }));
 
   // ribbon: TELUK BETUNG SELATAN, one line, large
   const ribbon = svg('g', { transform: 'rotate(1.5 360 222)', filter: 'url(#lr-sticker-shadow)' });
@@ -75,6 +75,6 @@ export function buildBrand() {
   );
   root.appendChild(burst);
 
-  root.append(sparkle(430, 30, 20), sparkle(468, 150, 11, '#D9FF70'), sparkle(24, 280, 16), sparkle(724, 168, 18));
+  root.append(sparkle(430, 30, 20), sparkle(468, 150, 11, '#D9FF70'), sparkle(24, 262, 16), sparkle(724, 168, 18));
   return root;
 }

@@ -293,7 +293,7 @@ test('frame: structure, constant texts and logos', async () => {
   const brand = await boxOf('.brand');
   assert.ok(brand.right < tile.left + 40 && brand.bottom <= bar.top + 4, `brand stickers sit left of the date tile, above the bar ${JSON.stringify(brand)}`);
   const hero = await boxOf('.hero-title');
-  assert.ok(hero.bottom <= 940, `hero stays in the top half: ${hero.bottom}`);
+  assert.ok(hero.bottom <= 520, `hero ends by y 520 so the photo keeps the middle: ${hero.bottom}`);
   const display = await page.evaluate(() => ['.bar-handle', '.dt-num', '.tag-lime', '.info'].map((q) => getComputedStyle(document.querySelector('#story ' + q)).fontFamily));
   for (const f of display) assert.match(f, /^"?(Bricolage|Unbounded|Inter)/, 'display faces');
 });
@@ -312,7 +312,10 @@ test('frame: text stays on the canvas and nothing overlaps, with worst-case cont
     for (const [a, b] of pairs) assert.ok(!overlaps(items[a], items[b]), `${a} overlaps ${b}: ${JSON.stringify([items[a], items[b]])}`);
     assert.ok(items.barText.top >= items.bar.top && items.barText.bottom <= items.bar.bottom, 'bar text inside the bar');
     assert.ok(items.infos.top >= items.hero.bottom, `detail stickers stay below the hero: ${items.infos.top} vs ${items.hero.bottom}`);
-    assert.ok(items.hero.bottom <= 940, `hero bottom ${items.hero.bottom}`);
+    assert.ok(items.hero.bottom <= 520, `hero bottom ${items.hero.bottom}`);
+    // the photo's middle zone stays clear: top block ends by 520, bottom block starts after 1300 (two compact chip rows at most)
+    assert.ok(items.infos.top >= 1300 && items.infos.bottom - items.infos.top < 140, `chips are at most two rows below y 1300: ${JSON.stringify(items.infos)}`);
+    assert.ok(items.brand.top >= 1340, `brand stickers start below y 1340: ${items.brand.top}`);
   }
 });
 
@@ -344,7 +347,7 @@ test('frame: the title is literal text, and long titles stay within four lines',
     const n = await page.locator('#story .hero-title .title-line').count();
     assert.ok(n >= 1 && n <= 4, `${title.slice(0, 20)}: ${n} lines`);
     const h = (await boxOf('.hero-title')).bottom;
-    assert.ok(h <= 940, `${title.slice(0, 20)}: hero bottom ${h}`);
+    assert.ok(h <= 520, `${title.slice(0, 20)}: hero bottom ${h}`);
   }
 });
 
