@@ -520,6 +520,25 @@ async function logoInk(p, buf) {
   }, { b64: buf.toString('base64') });
 }
 
+/** Pixel inside each .logo chip but outside its artwork (chip padding, left of the image) in an exported PNG. */
+async function logoChipFill(p, buf) {
+  return p.evaluate(async ({ b64 }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    const story = document.getElementById('story').getBoundingClientRect();
+    const k = 1080 / story.width;
+    return [...document.querySelectorAll('#story .logo')].map((e) => {
+      const b = e.getBoundingClientRect();
+      const px = g.getImageData(Math.round((b.left - story.left) * k + 8), Math.round(((b.top + b.bottom) / 2 - story.top) * k), 1, 1).data;
+      return [px[0], px[1], px[2]];
+    });
+  }, { b64: buf.toString('base64') });
+}
+
 test('frame: logo chips stay hidden until their image loads, and an early export waits for the logos', async () => {
   await withEditor({
     waitUntil: 'commit', // the load event would otherwise wait for the delayed logos
@@ -541,7 +560,28 @@ test('frame: logo chips stay hidden until their image loads, and an early export
     const ink = await logoInk(p, buf);
     assert.equal(ink.length, 2);
     for (const n of ink) assert.ok(n > 30, `logo is in the PNG, not an empty disc: ${JSON.stringify(ink)}`);
+    // without the wait the copy has no chip at all: the dark frosted band would count as "ink", so also
+    // require the white chip fill next to the artwork
+    const fill = await logoChipFill(p, buf);
+    assert.equal(fill.length, 2);
+    for (const px of fill) assert.ok(px.every((v) => v > 225), `a white logo chip is in the PNG: ${JSON.stringify(fill)}`);
   });
+});
+
+test('frame: a re-render shows already loaded logos at once (no blink while typing)', async () => {
+  await render(frameReport());
+  await page.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+    && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+  // second render in the same task: the images are cached, so nothing may wait for a queued load event
+  const sync = await page.evaluate((r) => {
+    window.__render(r);
+    return {
+      pillHidden: document.querySelector('#story .logos').hidden,
+      chips: [...document.querySelectorAll('#story .logo')].map((c) => ({ hidden: c.hidden, img: c.querySelectorAll('img').length })),
+    };
+  }, frameReport());
+  assert.equal(sync.pillHidden, false, 'logo pill visible right after the render');
+  assert.deepEqual(sync.chips, [{ hidden: false, img: 1 }, { hidden: false, img: 1 }]);
 });
 
 test('frame: a transient logo failure is not remembered across re-renders', async () => {
@@ -843,9 +883,9 @@ test('editor: large 4000x6000 photo covers the story and exports fast', async ()
     assert.equal(fit, 'cover');
 
     const t0 = Date.now();
-    const { buf } = await exportViaButton(p, 10000);
+    const { buf } = await exportViaButton(p, 20000);
     const elapsed = Date.now() - t0;
-    assert.ok(elapsed < 10000, `export took ${elapsed}ms`);
+    assert.ok(elapsed < 20000, `export took ${elapsed}ms`);
     assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
   });
 });

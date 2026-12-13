@@ -113,18 +113,24 @@ function buildTiles(rows) {
 function mountLogo(chip, src, onChange) {
   const img = new Image();
   img.alt = '';
+  let shown = false;
   const done = new Promise((settle) => {
-    img.addEventListener('load', () => {
+    const show = () => {
+      if (shown) return;
+      shown = true;
       if (!img.parentNode) chip.appendChild(img);
       chip.hidden = false;
       onChange();
       settle();
-    }, { once: true });
+    };
+    img.addEventListener('load', show, { once: true });
     img.addEventListener('error', settle, { once: true });
+    img.src = src;
+    // already decoded (memory cache): show at once, a queued load event could let a frame paint without it
+    if (img.complete && img.naturalWidth > 0) show();
   });
   pendingLogos.add(done);
   done.then(() => pendingLogos.delete(done));
-  img.src = src;
 }
 
 /**
