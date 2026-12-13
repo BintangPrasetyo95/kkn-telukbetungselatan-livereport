@@ -74,3 +74,7 @@ The supplied logos are tiny (24x23 and 18x23 px). At roughly 100 px they will lo
 ## Decisions made by me (not the user's)
 - Window is portrait 900x1150 so phone photos fit; the top 250 px band holds decoration only.
 - Plate 1 is the fixed group name (as in the reference); the report title lives in the photo strip.
+
+## Implementation notes (Task 4 review, 2026-12-13)
+- The LIVE/REPORT stickers are flat-tinted, not blurred, and are not `.glass`: the export frost box is axis-aligned and cannot follow their rotation. Preview and export match.
+- `.strip` is omitted when title, caption, time, day and date are all empty, even if the program label is set (the program label alone shows nowhere in `frame`).
