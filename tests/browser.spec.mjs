@@ -109,18 +109,22 @@ test('photo card is bottom-anchored at y=1580', async () => {
 
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-test('no photo: bg is a gradient with no img; with a photo the img exists', async () => {
+test('no photo: bg shows the placeholder picture; with a photo the img is the photo', async () => {
   const base = { ...defaultReport(new Date(2026, 11, 13)), layout: 'photo' };
   await render({ ...base, photoUrl: null });
-  const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#story .bg')).backgroundImage);
-  assert.match(bg, /gradient/);
-  assert.equal(await page.locator('#story .bg img').count(), 0);
+  assert.equal(await page.locator('#story .bg img.placeholder').count(), 1);
+  assert.match(await page.locator('#story .bg img').getAttribute('src'), /assets\/placeholder\.png$/);
+  await page.waitForFunction(() => document.querySelector('#story .bg img')?.naturalWidth > 0);
   assert.equal(await page.locator('#story .title').isVisible(), true);
 
   await render({ ...base, photoUrl: PIXEL });
   assert.equal(await page.locator('#story .bg img').count(), 1);
+  assert.equal(await page.locator('#story .bg img.placeholder').count(), 0);
   assert.equal(await page.locator('#story .bg img').getAttribute('src'), PIXEL);
   assert.equal(await page.locator('#story .title').isVisible(), true);
+  // layouts that never use a photo show no image at all
+  await render({ ...base, layout: 'announcement', photoUrl: null });
+  assert.equal(await page.locator('#story .bg img').count(), 0);
 });
 
 test('tag is constant; program label lives in the card and does not change the tag', async () => {
@@ -344,10 +348,9 @@ test('frame: the title is literal text, and long titles stay within four lines',
   }
 });
 
-test('frame: photo fills .bg (cover, EXIF-aware); no photo shows the jade gradient', async () => {
+test('frame: photo fills .bg (cover, EXIF-aware); no photo shows the placeholder picture', async () => {
   await render(frameReport({ photoUrl: null }));
-  assert.equal(await page.locator('#story .bg img').count(), 0);
-  assert.match(await page.evaluate(() => getComputedStyle(document.querySelector('#story .bg')).backgroundImage), /gradient/);
+  assert.equal(await page.locator('#story .bg img.placeholder').count(), 1);
   assert.equal(await page.locator('#story .hero-title').isVisible(), true);
   assert.equal(await page.locator('#story .bar').isVisible(), true);
   await render(frameReport({ photoUrl: PIXEL }));
@@ -705,7 +708,7 @@ test('editor: an unreadable photo is dropped with a message and the file input i
     await p.setInputFiles('[name=photo]', { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('this is not a jpeg at all') });
     await p.waitForFunction(() => document.getElementById('error')?.hidden === false);
     assert.equal(await p.locator('#error').textContent(), 'That photo could not be read. Try a JPEG or PNG.');
-    assert.equal(await p.locator('#story .bg img').count(), 0);
+    assert.equal(await p.locator('#story .bg img.placeholder').count(), 1, 'back to the placeholder');
     assert.equal(await p.inputValue('[name=photo]'), '');
   });
 });
@@ -1007,7 +1010,7 @@ test('editor: choosing another photo revokes the previous object URL; clearing r
     await p.waitForFunction((u) => document.querySelector('#story .bg img')?.src !== u, first);
     assert.ok((await p.evaluate(() => window.__revoked)).includes(first), 'previous URL revoked');
     await p.setInputFiles('[name=photo]', []);
-    await p.waitForFunction(() => !document.querySelector('#story .bg img'));
+    await p.waitForFunction(() => !!document.querySelector('#story .bg img.placeholder'));
   });
 });
 

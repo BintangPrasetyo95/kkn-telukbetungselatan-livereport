@@ -7,6 +7,7 @@ import { buildBrand } from './brand.js';
 
 /** Fixed brand tag (top row, or plate 1 in the frame layout); the editable program label lives in the card. */
 const TAG_TEXT = 'KKN TBS 2027';
+const PLACEHOLDER_URL = new URL('../assets/placeholder.png', import.meta.url).href;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -57,10 +58,10 @@ const clean = (s) => (typeof s === 'string' ? s.trim() : '');
 
 function buildBg(report) {
   const bg = el('div', 'bg');
-  if ((report.layout === 'photo' || report.layout === 'frame') && report.photoUrl) {
-    const img = el('img');
+  if (report.layout === 'photo' || report.layout === 'frame') {
+    const img = el('img', report.photoUrl ? '' : 'placeholder');
     img.alt = '';
-    img.src = report.photoUrl;
+    img.src = report.photoUrl || PLACEHOLDER_URL; // no photo yet: show the grey placeholder picture
     bg.appendChild(img);
   }
   return bg;
