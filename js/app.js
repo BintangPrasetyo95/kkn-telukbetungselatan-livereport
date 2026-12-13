@@ -186,6 +186,16 @@ async function buildExportCopy(story, track) {
 
   bakeLineClamps(node);
 
+  // html-to-image only embeds the web fonts it finds on HTML elements and skips SVG text, so a font used
+  // only inside an inline SVG (the hero's script word) would be left out of the PNG and drawn in a
+  // fallback face. Name every font on a zero-size HTML probe so it is always embedded.
+  for (const family of ['Kaushan Script', 'Unbounded', 'Bricolage', 'Inter']) {
+    const probe = document.createElement('span');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = `position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;font-family:"${family}"`;
+    node.appendChild(probe);
+  }
+
   const bg = node.querySelector('.bg');
   const frame = node.dataset.layout === 'frame';
   let padUrl = null;

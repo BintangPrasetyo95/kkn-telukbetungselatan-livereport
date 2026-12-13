@@ -1253,6 +1253,25 @@ test('export: emptying every field while a photo export is in flight still clean
   });
 });
 
+test('export: every web font, including the SVG-only script font, is embedded in the PNG', async () => {
+  await withEditor({}, async (p) => {
+    // html-to-image skips SVG text when it looks for used fonts; the copy must still ask for all of them
+    const css = await p.evaluate(async () => {
+      const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      let embedded = null;
+      window.htmlToImage.toPng = async (node) => { embedded = await window.htmlToImage.getFontEmbedCSS(node, {}); return PIXEL; };
+      document.querySelector('#download').click();
+      for (let i = 0; i < 200 && embedded === null; i++) await new Promise((ok) => setTimeout(ok, 50));
+      return embedded;
+    });
+    assert.ok(css, 'font CSS was produced');
+    for (const family of ['Kaushan Script', 'Unbounded', 'Bricolage', 'Inter']) {
+      assert.match(css, new RegExp(`font-family:\\s*["']?${family}`), `${family} is embedded`);
+    }
+    assert.match(css, /data:(application\/font-woff|font\/woff2)/, 'font files are inlined as data URLs');
+  });
+});
+
 test('export: clamped text is ellipsized in the copy handed to html-to-image', async () => {
   const W = 'Wawancara Warga Mengenai Pembangunan Jembatan Gantung Wilayah ';
   const longTitle = W.repeat(4).slice(0, 200);
