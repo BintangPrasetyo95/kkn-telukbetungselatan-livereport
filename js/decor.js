@@ -71,48 +71,92 @@ function pearl(cx, cy, r) {
   return node('ellipse', { cx, cy, rx: r, ry: r * 1.08, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 });
 }
 
-/**
- * A thick glass bar from (x, y) with the given length and angle: side wall under, face on top, white edge.
- * @param {number} x @param {number} y @param {number} len @param {number} wid @param {number} rot degrees
- */
-function slab(x, y, len, wid, rot) {
-  const d = Math.round(wid * 0.55);
-  return node('g', { transform: `rotate(${rot} ${x} ${y})` }, [
-    node('rect', { x: x + d * 0.5, y: y + d, width: len, height: wid, rx: wid * 0.18, fill: 'url(#lr-holo-c)' }),
-    node('rect', { x, y, width: len, height: wid, rx: wid * 0.18, fill: 'url(#lr-holo-a)' }),
-    node('path', { d: `M${x + 8} ${y + 4} H${x + len * 0.7}`, stroke: '#fff', 'stroke-opacity': 0.8, 'stroke-width': 3, 'stroke-linecap': 'round', fill: 'none' }),
+/** A glass tube along a path: a darker copy offset below is its wall, a thin white line its highlight. */
+function tube(d, w, ramp = 'lr-holo-a') {
+  const stroke = (stroke, width, extra = {}) => node('path', { d, fill: 'none', stroke, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', ...extra });
+  return node('g', {}, [
+    stroke('url(#lr-holo-c)', w, { transform: `translate(${w * 0.16} ${w * 0.22})` }),
+    stroke(`url(#${ramp})`, w),
+    stroke('#fff', w * 0.12, { 'stroke-opacity': 0.6, transform: `translate(${-w * 0.14} ${-w * 0.18})` }),
   ]);
 }
 
+/** An isometric glass cube: lit top, two shaded sides. */
+function cube(cx, cy, s, rot = 0) {
+  const k = 0.87;
+  const face = (pts, fill) => node('polygon', { points: pts.map(([x, y]) => `${Math.round(cx + x * s)},${Math.round(cy + y * s)}`).join(' '), fill: `url(#${fill})`, stroke: '#fff', 'stroke-opacity': 0.75, 'stroke-width': 2.5, 'stroke-linejoin': 'round' });
+  return node('g', { transform: `rotate(${rot} ${cx} ${cy})` }, [
+    face([[-k, -0.5], [0, 0], [0, 1], [-k, 0.5]], 'lr-holo-a'),
+    face([[0, 0], [k, -0.5], [k, 0.5], [0, 1]], 'lr-holo-c'),
+    face([[0, -1], [k, -0.5], [0, 0], [-k, -0.5]], 'lr-holo-b'),
+  ]);
+}
+
+/** A puffy four-point chrome star. */
+function star(cx, cy, r, rot = 0, ramp = 'lr-holo-a') {
+  const d = 'M0 -1 C.16 -.3 .3 -.16 1 0 C.3 .16 .16 .3 0 1 C-.16 .3 -.3 .16 -1 0 C-.3 -.16 -.16 -.3 0 -1Z';
+  const at = `translate(${cx} ${cy}) rotate(${rot}) scale(${r})`;
+  return node('g', {}, [
+    node('path', { d, transform: `translate(${cx + r * 0.08} ${cy + r * 0.12}) rotate(${rot}) scale(${r})`, fill: 'url(#lr-holo-c)' }),
+    node('path', { d, transform: at, fill: `url(#${ramp})`, stroke: '#fff', 'stroke-opacity': 0.8, 'stroke-width': 2.5 / r, 'stroke-linejoin': 'round' }),
+  ]);
+}
+
+/** A lumpy glass blob with a glossy highlight. */
+function blob(cx, cy, r, rot = 0) {
+  const d = `M${-r} 0 C${-r} ${-r * 0.8} ${-r * 0.2} ${-r * 1.1} ${r * 0.4} ${-r * 0.8} C${r * 1.1} ${-r * 0.5} ${r} ${r * 0.4} ${r * 0.5} ${r * 0.8} C${r * 0.1} ${r * 1.1} ${-r * 0.9} ${r * 0.9} ${-r} 0Z`;
+  return node('g', { transform: `translate(${cx} ${cy}) rotate(${rot})` }, [
+    node('path', { d, transform: `translate(${r * 0.1} ${r * 0.16})`, fill: 'url(#lr-holo-c)' }),
+    node('path', { d, fill: 'url(#lr-holo-b)', stroke: '#fff', 'stroke-opacity': 0.75, 'stroke-width': 2.5 }),
+    node('ellipse', { cx: -r * 0.3, cy: -r * 0.38, rx: r * 0.3, ry: r * 0.14, fill: '#fff', 'fill-opacity': 0.6, transform: `rotate(-28 ${-r * 0.3} ${-r * 0.38})` }),
+  ]);
+}
+
+/** A glass coin: a short cylinder with a lit top. */
+function coin(cx, cy, rx, ry, thick, rot = 0) {
+  return node('g', { transform: `rotate(${rot} ${cx} ${cy})` }, [
+    node('ellipse', { cx, cy: cy + thick, rx, ry, fill: 'url(#lr-holo-c)' }),
+    node('rect', { x: cx - rx, y: cy, width: 2 * rx, height: thick, fill: 'url(#lr-holo-c)' }),
+    node('ellipse', { cx, cy, rx, ry, fill: 'url(#lr-holo-a)', stroke: '#fff', 'stroke-opacity': 0.8, 'stroke-width': 2.5 }),
+    node('ellipse', { cx, cy, rx: rx * 0.6, ry: ry * 0.6, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.5, 'stroke-width': 2 }),
+  ]);
+}
+
+/** A spiral spring drawn as one thick glass tube. */
+function spiral(cx, cy, r, turns, w) {
+  const pts = [];
+  for (let a = 0; a <= turns * 2 * Math.PI; a += 0.25) {
+    const k = 0.25 + (0.75 * a) / (turns * 2 * Math.PI);
+    pts.push(`${pts.length ? 'L' : 'M'}${(cx + r * k * Math.cos(a)).toFixed(1)} ${(cy + r * k * Math.sin(a)).toFixed(1)}`);
+  }
+  return tube(pts.join(' '), w, 'lr-holo-b');
+}
+
 /**
- * The top cluster: rings, slabs and pearls piled behind the whole title block (about three quarters of
- * the area is covered), spread over the region from the top edge to just under the title.
+ * The top cluster: different glass shapes (tubes, cubes, stars, blobs, coins, a spiral, a few rings and
+ * pearls) piled behind the whole title block, covering about three quarters of that area.
  * @param {number} H height of that region
  */
 function topCluster(H) {
   const y = (f) => Math.round(f * H);
   return [
-    // slabs first, so rings and pearls sit over them
-    slab(-40, y(0.30), 360, 70, -24),
-    slab(620, y(0.12), 340, 62, 18),
-    slab(380, y(0.74), 380, 66, -9),
-    slab(760, y(0.62), 330, 58, 26),
-    // rings
-    ring(40, y(0.08), 130, 84, -20, 38, 'lr-holo-a', 'lr-holo-c'),
-    ring(300, y(0.02), 150, 76, 9, 36, 'lr-holo-b', 'lr-holo-c'),
-    ring(570, y(0.03), 150, 78, 6, 36, 'lr-holo-a', 'lr-holo-c'),
-    ring(860, y(0.05), 136, 92, -12, 40, 'lr-holo-b', 'lr-holo-c'),
-    ring(1050, y(0.30), 112, 152, 14, 42, 'lr-holo-a', 'lr-holo-c'),
-    ring(20, y(0.52), 104, 146, -10, 40, 'lr-holo-b', 'lr-holo-c'),
-    ring(250, y(0.40), 92, 62, 24, 28, 'lr-holo-a', 'lr-holo-c'),
-    ring(540, y(0.88), 130, 72, -8, 34, 'lr-holo-b', 'lr-holo-c'),
-    ring(840, y(0.38), 96, 124, 18, 34, 'lr-holo-a', 'lr-holo-c'),
-    ring(1040, y(0.78), 110, 78, -14, 34, 'lr-holo-b', 'lr-holo-c'),
-    ring(120, y(0.92), 120, 80, 12, 34, 'lr-holo-a', 'lr-holo-c'),
+    // long swooshes cross the block
+    tube(`M-60 ${y(0.26)} C180 ${y(-0.1)} 340 ${y(0.62)} 580 ${y(0.24)} S920 ${y(0.34)} 1140 ${y(0.02)}`, 56),
+    tube(`M-40 ${y(0.98)} C240 ${y(0.64)} 600 ${y(1.16)} 1120 ${y(0.7)}`, 46, 'lr-holo-b'),
+    // coins and blobs
+    coin(330, y(0.05), 96, 36, 26, -6), coin(720, y(0.84), 104, 38, 28, 8),
+    blob(190, y(0.34), 64, -12), blob(790, y(0.3), 72, 20), blob(520, y(0.64), 66, 8), blob(1000, y(0.64), 60, -20),
+    // cubes
+    cube(86, y(0.1), 70, 8), cube(570, y(0.05), 58, -10), cube(978, y(0.46), 76, 12), cube(120, y(0.64), 64, -6), cube(380, y(0.46), 48, 14),
+    // spiral spring
+    spiral(930, y(0.14), 96, 3, 20),
+    // a couple of rings for continuity
+    ring(1050, y(0.32), 104, 144, 14, 40, 'lr-holo-a', 'lr-holo-c'), ring(20, y(0.5), 100, 140, -10, 38, 'lr-holo-b', 'lr-holo-c'),
+    // chrome stars
+    star(300, y(0.15), 66, 8), star(850, y(0.08), 84, -8, 'lr-holo-b'), star(46, y(0.34), 54, 12), star(940, y(0.86), 62, 0),
+    star(440, y(0.94), 54, 14, 'lr-holo-b'), star(1030, y(0.2), 46, -6),
     // pearls
-    pearl(446, y(0.14), 24), pearl(792, y(0.12), 42), pearl(180, y(0.22), 34), pearl(960, y(0.14), 30),
-    pearl(690, y(0.44), 28), pearl(60, y(0.74), 38), pearl(980, y(0.56), 44), pearl(330, y(0.55), 22),
-    pearl(740, y(0.94), 32), pearl(1020, y(0.94), 26),
+    pearl(446, y(0.14), 22), pearl(690, y(0.44), 28), pearl(60, y(0.78), 36), pearl(980, y(0.56), 40), pearl(330, y(0.56), 22), pearl(1020, y(0.96), 26),
   ];
 }
 
