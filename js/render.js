@@ -186,7 +186,7 @@ function buildBar(report) {
 }
 
 /**
- * Sticker chips with the report's details: program, location, time and day. Each is optional; the
+ * Sticker chips with the report's details: location, time and day (the program label is not shown in Frame). Each is optional; the
  * container is omitted when none is set.
  */
 function buildInfoStickers(report) {
@@ -197,8 +197,6 @@ function buildInfoStickers(report) {
     chip.appendChild(el('span', 'info-text', text));
     wrap.appendChild(chip);
   };
-  const program = clean(report.program);
-  if (program) add('info-program', program);
   const location = clean(report.location);
   if (location) add('info-place', location, 'pin');
   const time = clean(report.time);

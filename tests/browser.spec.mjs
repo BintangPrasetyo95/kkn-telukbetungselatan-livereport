@@ -269,8 +269,9 @@ test('frame: structure, constant texts and logos', async () => {
   assert.ok(lines.length >= 1 && lines.length <= 4, `lines: ${lines}`);
   assert.equal(lines.join(' '), report.title.toUpperCase());
 
-  // detail stickers: program, location, time, day
-  assert.deepEqual(await page.locator('#story .infos .info-text').allTextContents(), [report.program, 'Kota Karang', '09.30 WIB', 'Hari ke-12']);
+  // detail stickers: location, time, day; the program label is not shown in Frame
+  assert.deepEqual(await page.locator('#story .infos .info-text').allTextContents(), ['Kota Karang', '09.30 WIB', 'Hari ke-12']);
+  assert.equal(await page.evaluate(() => document.getElementById('story').textContent.includes('Program Kerja')), false);
 
   // bottom bar: Instagram
   assert.equal(await page.locator('#story .bar .ig-mark').count(), 1);

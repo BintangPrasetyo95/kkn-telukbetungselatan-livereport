@@ -369,8 +369,9 @@
   inset: 0;
   pointer-events: none;
   background:
-    linear-gradient(180deg, rgba(6, 48, 40, .62) 0%, rgba(6, 48, 40, .3) 26%, rgba(6, 48, 40, 0) 42%),
-    linear-gradient(0deg, rgba(6, 48, 40, .34) 0%, rgba(6, 48, 40, 0) 24%);
+    /* jade washes from the top and bottom edges, behind the shapes and stickers; the middle stays the photo */
+    linear-gradient(180deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 17%, rgba(20, 128, 106, .3) 29%, rgba(20, 128, 106, 0) 37%),
+    linear-gradient(0deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 14%, rgba(20, 128, 106, .3) 25%, rgba(20, 128, 106, 0) 35%);
 }
 #story .decor {
   position: absolute;
@@ -445,17 +446,15 @@
   background: var(--mint);
   box-shadow: 0 10px 22px rgba(var(--ink-shadow), .36);
 }
-/* the two free-text chips share the first row (340 + 12 + 390 = 742), time and day share the second */
-#story .info-program { max-width: 340px; }
-#story .info-place { max-width: 390px; }
+/* a long location ends in an ellipsis; time and day sit beside it or wrap to a second row */
+#story .info-place { max-width: 440px; }
 #story .info:nth-child(1) { transform: rotate(-2deg); }
 #story .info:nth-child(2) { transform: rotate(1.5deg); }
 #story .info:nth-child(3) { transform: rotate(-1deg); }
 #story .info:nth-child(4) { transform: rotate(2deg); }
 #story .info-place { background: #fff; }
 #story .info-time { background: #BFF1FA; }
-#story .info-day, #story .info-program { background: linear-gradient(180deg, var(--lime-a) 0%, var(--lime-b) 100%); }
-#story .info-program { background: var(--mint); }
+#story .info-day { background: linear-gradient(180deg, var(--lime-a) 0%, var(--lime-b) 100%); }
 #story .info .icon { flex: none; width: 26px; height: 26px; fill: none; stroke: var(--jade-deep); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 #story .info-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
