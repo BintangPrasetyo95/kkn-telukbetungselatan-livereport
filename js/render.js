@@ -12,8 +12,8 @@ const LAYOUTS = ['frame', 'photo', 'announcement', 'stats'];
 
 /** The two logo files baked into the frame layout. Replace the files to replace the logos. */
 const LOGO_FILES = ['assets/logos/logo-1.png', 'assets/logos/logo-2.png'];
-/** Logo files that failed to load in this page session, so re-renders do not flash them again. */
-const brokenLogos = new Set();
+/** Loads of logo images still in flight, so an export can wait for them (see logosSettled). */
+const pendingLogos = new Set();
 
 /** Stroke icons, 24x24 viewBox. Paths are static strings, never user input. */
 const ICONS = {
@@ -102,43 +102,57 @@ function buildTiles(rows) {
 }
 
 /**
- * Puts a logo into its chip. The <img> is built detached and only attached once it has loaded:
- * a failed logo then hides its chip and never fires an error event inside #story, where the
- * editor's photo error handler would mistake it for an unreadable photo and drop the user's photo.
+ * Puts a logo into its chip. The chip starts hidden and is only shown once the image has loaded,
+ * so there is never an empty white disc. The <img> is built detached and only attached on load:
+ * a failed logo then stays hidden and never fires an error event inside #story. A failure is not
+ * remembered: the next render tries the file again.
  * @param {HTMLElement} chip
  * @param {string} src
- * @param {() => void} onFail
+ * @param {() => void} onChange called whenever the chip is shown
  */
-function mountLogo(chip, src, onFail) {
-  const fail = () => {
-    brokenLogos.add(src);
-    chip.hidden = true;
-    onFail();
-  };
-  if (brokenLogos.has(src)) {
-    fail();
-    return;
-  }
+function mountLogo(chip, src, onChange) {
   const img = new Image();
   img.alt = '';
-  const attach = () => { if (!img.parentNode) chip.appendChild(img); };
-  img.addEventListener('load', attach, { once: true });
-  img.addEventListener('error', fail, { once: true });
+  const done = new Promise((settle) => {
+    img.addEventListener('load', () => {
+      if (!img.parentNode) chip.appendChild(img);
+      chip.hidden = false;
+      onChange();
+      settle();
+    }, { once: true });
+    img.addEventListener('error', settle, { once: true });
+  });
+  pendingLogos.add(done);
+  done.then(() => pendingLogos.delete(done));
   img.src = src;
-  // already decoded (served from the memory cache): attach at once instead of a frame later
-  if (img.complete && img.naturalWidth > 0) attach();
+}
+
+/**
+ * Resolves once no logo image is loading (they either attached or failed), or after `maxMs`.
+ * An export awaits this so the PNG never contains logo chips that were still empty.
+ * @param {number} [maxMs]
+ * @returns {Promise<void>}
+ */
+export async function logosSettled(maxMs = 2000) {
+  const deadline = Date.now() + maxMs;
+  while (pendingLogos.size && Date.now() < deadline) {
+    await Promise.race([
+      Promise.all([...pendingLogos]),
+      new Promise((ok) => setTimeout(ok, Math.max(0, deadline - Date.now()))),
+    ]);
+  }
 }
 
 function buildLogos() {
   const wrap = el('div', 'glass logos');
-  const chips = LOGO_FILES.map((src) => {
+  wrap.hidden = true;
+  const onChange = () => { wrap.hidden = false; };
+  for (const src of LOGO_FILES) {
     const chip = el('div', 'logo');
+    chip.hidden = true;
     wrap.appendChild(chip);
-    return { chip, src };
-  });
-  const sync = () => { wrap.hidden = chips.every((c) => c.chip.hidden); };
-  for (const { chip, src } of chips) mountLogo(chip, src, sync);
-  sync();
+    mountLogo(chip, src, onChange);
+  }
   return wrap;
 }
 

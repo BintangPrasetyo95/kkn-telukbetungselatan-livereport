@@ -60,7 +60,7 @@ function swirls() {
 function mic() {
   const stroke = { fill: 'none', stroke: '#fff', 'stroke-width': 3.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-opacity': 0.9 };
   const g = node('g', { transform: 'translate(66 196) rotate(-24)' });
-  g.appendChild(node('rect', { x: -34, y: -74, width: 68, height: 112, rx: 34, fill: '#fff', 'fill-opacity': 0.16, ...stroke }));
+  g.appendChild(node('rect', { x: -34, y: -74, width: 68, height: 112, rx: 34, ...stroke, fill: '#fff', 'fill-opacity': 0.16 }));
   for (const y of [-44, -22, 0]) g.appendChild(node('path', { d: `M-34 ${y} H34`, ...stroke, 'stroke-width': 2.2, 'stroke-opacity': 0.55 }));
   g.appendChild(node('path', { d: 'M0 -74 V38', ...stroke, 'stroke-width': 2.2, 'stroke-opacity': 0.55 }));
   g.appendChild(node('path', { d: 'M-48 10 C-48 66 48 66 48 10', ...stroke }));

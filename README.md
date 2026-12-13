@@ -1,6 +1,6 @@
 # KKN Live Report
 
-A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. Nothing is uploaded: the photo stays in the browser.
+A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. The default **Frame** layout puts the photo in a window inside frosted jade bands, with LIVE / REPORT stickers, two logo chips and a caption strip; the Photo, Announcement and Stats layouts are still in the layout menu. Nothing is uploaded: the photo stays in the browser.
 
 ## Run it
 
@@ -30,6 +30,10 @@ On the HTTPS page, Download PNG opens the share sheet (Save Image goes to Photos
 
 The export library (`vendor/html-to-image.js`) and the Inter font (`fonts/inter-var.woff2`) are vendored, so the page makes no network calls at runtime.
 
+## Logos
+
+The Frame layout shows two logos in white round chips (top right). Replace `assets/logos/logo-1.png` and `assets/logos/logo-2.png` with your own files (keep the names). 256 px wide or more is recommended: the logo is shown about 70 px wide in the story, and the story is exported at full size, so small files look soft (the sample files are only about 24 px wide). Each logo is cropped into its white round chip, so keep the artwork away from the corners; a square image works best. If a file is missing or cannot be loaded, its chip is simply left out.
+
 ## Test
 
 Needs Node 22 or newer (the test script uses a quoted glob).
@@ -49,6 +53,7 @@ npm test
 | `index.html`, `css/app.css`, `js/app.js` | Editor page: form, scaled preview, export |
 | `css/story.css` | The 1080x1920 canvas, glass, layouts |
 | `js/render.js` | `renderStory(root, report)`: builds the story DOM with `textContent` only |
+| `js/decor.js` | `buildDecor()`: static SVG decoration for the Frame layout |
 | `js/model.js` | Pure data logic: `defaultReport`, `infoChips`, `cleanStats`, `SAFE` |
 
 All text stays inside Instagram's safe zone: y between 250 and 1580, x between 60 and 1020.

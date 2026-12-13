@@ -478,7 +478,104 @@ test('editor: frame export keeps blurred bands, a crisp window, decor and logos 
     for (const k of ['top', 'left', 'right', 'bottom']) assert.ok(r[k] < r.window / 4, `${k} band is blurred in the PNG: ${JSON.stringify(r)}`);
     assert.equal(r.chips.length, 2);
     for (const px of r.chips) assert.ok(px.every((v) => v > 225), `logo chip is white in the PNG: ${JSON.stringify(r.chips)}`);
+    for (const n of await logoInk(p, buf)) assert.ok(n > 30, `logo artwork is in the PNG, not a plain white chip: ${n}`);
     assert.ok(r.bars > 300, `sound-wave decor is in the PNG: ${r.bars}`);
+  });
+});
+
+test('frame: the mic body keeps its soft fill (not overridden by the outline style)', async () => {
+  await render(frameReport());
+  const body = await page.evaluate(() => {
+    const rect = document.querySelector('#story .decor g[transform^="translate(66 196)"] > rect');
+    const cs = getComputedStyle(rect);
+    return { fill: rect.getAttribute('fill'), opacity: rect.getAttribute('fill-opacity'), stroke: rect.getAttribute('stroke'), computedFill: cs.fill };
+  });
+  assert.equal(body.fill, '#fff');
+  assert.equal(body.opacity, '0.16');
+  assert.equal(body.stroke, '#fff', 'outline stays');
+  assert.notEqual(body.computedFill, 'none');
+});
+
+/** Counts non-white pixels inside the central disc of every .logo chip in an exported PNG. */
+async function logoInk(p, buf) {
+  return p.evaluate(async ({ b64 }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    const story = document.getElementById('story').getBoundingClientRect();
+    const k = 1080 / story.width;
+    return [...document.querySelectorAll('#story .logo')].map((e) => {
+      const b = e.getBoundingClientRect();
+      const size = Math.round(b.width * k * 0.5);
+      const x = Math.round(((b.left + b.right) / 2 - story.left) * k - size / 2);
+      const y = Math.round(((b.top + b.bottom) / 2 - story.top) * k - size / 2);
+      const d = g.getImageData(x, y, size, size).data;
+      let n = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] < 215 || d[i + 1] < 215 || d[i + 2] < 215) n++;
+      return n;
+    });
+  }, { b64: buf.toString('base64') });
+}
+
+test('frame: logo chips stay hidden until their image loads, and an early export waits for the logos', async () => {
+  await withEditor({
+    waitUntil: 'commit', // the load event would otherwise wait for the delayed logos
+    setup: async (context) => {
+      await context.route('**/assets/logos/*', async (route) => { await new Promise((ok) => setTimeout(ok, 1200)); await route.continue(); });
+    },
+  }, async (p) => {
+    await p.waitForSelector('#story .title');
+    const early = await p.evaluate(() => ({
+      chips: [...document.querySelectorAll('#story .logo')].length,
+      visible: [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length,
+      pill: document.querySelector('#story .logos').offsetParent !== null,
+      imgs: document.querySelectorAll('#story .logo img').length,
+    }));
+    assert.deepEqual(early, { chips: 2, visible: 0, pill: false, imgs: 0 }, 'no empty white discs before the logos load');
+    // the export starts while the logos are still loading
+    const { buf } = await exportViaButton(p, 30000);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    const ink = await logoInk(p, buf);
+    assert.equal(ink.length, 2);
+    for (const n of ink) assert.ok(n > 30, `logo is in the PNG, not an empty disc: ${JSON.stringify(ink)}`);
+  });
+});
+
+test('frame: a transient logo failure is not remembered across re-renders', async () => {
+  let calls = 0;
+  await withEditor({
+    setup: async (context) => {
+      await context.route('**/assets/logos/*', (route) => (++calls <= 2 ? route.abort() : route.continue()));
+    },
+  }, async (p) => {
+    await p.waitForTimeout(500);
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length), 0);
+    await p.fill('[name=title]', 'Judul baru');
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2);
+    assert.equal(await p.evaluate(() => [...document.querySelectorAll('#story .logo')].filter((c) => c.offsetParent !== null).length), 2);
+  });
+});
+
+test('editor: an image error outside the photo never clears the user photo', async () => {
+  const jpeg = await makeJpeg(600, 800);
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'a.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    await p.evaluate(() => {
+      window.__errored = false;
+      const img = new Image();
+      img.addEventListener('error', () => { window.__errored = true; });
+      img.src = 'assets/logos/does-not-exist.png';
+      document.querySelector('#story .strip').appendChild(img);
+    });
+    await p.waitForFunction(() => window.__errored === true);
+    await p.waitForTimeout(200);
+    assert.equal(await p.locator('#story .bg img').count(), 1, 'photo kept');
+    assert.equal(await p.locator('#error').isVisible(), false, 'no photo error shown');
+    assert.notEqual(await p.inputValue('[name=photo]'), '', 'file input kept');
   });
 });
 

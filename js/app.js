@@ -1,6 +1,6 @@
 // Editor wiring: form -> Report -> renderStory, preview scaling, photo handling, PNG export.
 import { defaultReport } from './model.js';
-import { renderStory } from './render.js';
+import { renderStory, logosSettled } from './render.js';
 
 const STORY_W = 1080;
 const STORY_H = 1920;
@@ -210,6 +210,9 @@ export async function exportPng(story) {
   const toPng = window.htmlToImage?.toPng;
   if (!toPng) throw new Error('Export library did not load.');
 
+  // Logo chips stay hidden until their image loads; do not snapshot them half way (bounded wait).
+  await logosSettled();
+
   const track = { host: null, urls: [] };
   try {
     const node = await buildExportCopy(story, track);
@@ -350,7 +353,7 @@ function init() {
 
   // A photo the browser cannot decode (for example HEIC on desktop): say so and fall back.
   story.addEventListener('error', (e) => {
-    if (!(e.target instanceof HTMLImageElement) || !photoUrl) return;
+    if (!(e.target instanceof HTMLImageElement) || !e.target.closest('.bg') || !photoUrl) return;
     URL.revokeObjectURL(photoUrl);
     photoUrl = null;
     form.elements.photo.value = '';
