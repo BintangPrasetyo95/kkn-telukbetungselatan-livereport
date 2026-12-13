@@ -370,7 +370,7 @@
   pointer-events: none;
   background:
     /* jade washes from the top and bottom edges, behind the shapes and stickers; the middle stays the photo */
-    linear-gradient(180deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 17%, rgba(20, 128, 106, .3) 29%, rgba(20, 128, 106, 0) 37%),
+    linear-gradient(180deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 12%, rgba(20, 128, 106, .3) 20%, rgba(20, 128, 106, 0) 27%),
     linear-gradient(0deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 14%, rgba(20, 128, 106, .3) 25%, rgba(20, 128, 106, 0) 35%);
 }
 #story .decor {
@@ -388,28 +388,28 @@
 #story .tag-lime {
   /* big die-cut sticker: lime face, white edge, a hard jade offset like a screen-printed layer */
   position: absolute;
-  left: 440px;
-  top: 112px;
-  padding: 16px 40px 20px 36px;
-  border-radius: 30px;
-  border: 8px solid #fff;
+  left: 350px;
+  top: 84px;
+  padding: 12px 30px 15px 28px;
+  border-radius: 24px;
+  border: 6px solid #fff;
   font-family: var(--display-wide);
   font-weight: 900;
-  font-size: 76px;
+  font-size: 58px;
   letter-spacing: .01em;
   line-height: 1;
   color: var(--jade-deep);
   background: linear-gradient(180deg, #E8FF9A 0%, var(--lime-a) 38%, var(--lime-b) 100%);
-  box-shadow: 10px 12px 0 var(--jade-deep), 10px 12px 0 3px #fff, 0 26px 40px rgba(var(--ink-shadow), .4);
+  box-shadow: 8px 9px 0 var(--jade-deep), 8px 9px 0 3px #fff, 0 26px 40px rgba(var(--ink-shadow), .4);
   transform: rotate(-4deg);
 }
 #story .tag-lime::before {  /* live dot, top-left corner */
   content: "";
   position: absolute;
-  left: -30px;
-  top: -30px;
-  width: 38px;
-  height: 38px;
+  left: -24px;
+  top: -24px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   background: #FF4D6D;
   border: 6px solid #fff;

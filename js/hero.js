@@ -8,11 +8,11 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 export const HERO = Object.freeze({
   x: 70,          // left edge of the title lines
   maxWidth: 940,  // widest a line may be
-  top: 300,       // y of the first title line
+  top: 215,       // y of the first title line
   maxLines: 4,
-  maxHeight: 170, // total height of the title lines: the hero must end by y 520 so the photo keeps the middle
-  maxSize: 180,
-  minSize: 36,
+  maxHeight: 140, // total height of the title lines: the hero must end by y 420 so the photo keeps the space
+  maxSize: 140,
+  minSize: 28,
   charWidth: 0.9, // rough advance of Unbounded 900 capitals in em; textLength corrects the difference
 });
 
@@ -52,7 +52,7 @@ export function wrapTitle(text) {
   for (let limit = 4; limit <= Math.min(30, t.length); limit++) {
     const lines = greedy(words, limit);
     if (lines.length > HERO.maxLines) continue;
-    const sizes = lines.map((l) => lineSize(l.length));
+    const sizes = lines.map((l) => lineSize(l.length, lines.length));
     const height = sizes.reduce((a, z) => a + lineHeight(z), 0);
     if (height > HERO.maxHeight) continue;
     const score = Math.min(...sizes);
@@ -68,10 +68,14 @@ export function wrapTitle(text) {
   return kept;
 }
 
-/** Font size so a line of `n` characters spans the hero width. */
-export function lineSize(n) {
+/**
+ * Font size so a line of `n` characters spans the hero width, and `count` such lines still fit the height.
+ * @param {number} n characters in the line @param {number} [count] lines in the title
+ */
+export function lineSize(n, count = 1) {
   const fit = Math.floor(HERO.maxWidth / (Math.max(1, n) * HERO.charWidth));
-  return Math.max(HERO.minSize, Math.min(HERO.maxSize, fit));
+  const byHeight = Math.floor(((HERO.maxHeight / Math.max(1, count)) - 10) / 0.86);
+  return Math.max(HERO.minSize, Math.min(HERO.maxSize, fit, byHeight));
 }
 
 function svg(tag, attrs = {}, text) {
@@ -103,15 +107,15 @@ export function buildHeroTitle(title) {
   root.appendChild(defs());
 
   // script word, constant
-  const script = svg('g', { transform: 'rotate(-7 90 250)', 'font-family': 'Kaushan Script, cursive', 'font-size': 200 });
-  script.appendChild(svg('text', { x: 80, y: 250, fill: '#5FF0C4', filter: 'url(#lr-glow)', opacity: 0.85 }, 'Live'));
-  script.appendChild(svg('text', { x: 86, y: 258, fill: '#0B3D33', 'fill-opacity': 0.45 }, 'Live'));
-  script.appendChild(svg('text', { x: 80, y: 250, fill: '#FFFFFF', stroke: '#FFFFFF', 'stroke-width': 1.5 }, 'Live'));
+  const script = svg('g', { transform: 'rotate(-7 70 185)', 'font-family': 'Kaushan Script, cursive', 'font-size': 150 });
+  script.appendChild(svg('text', { x: 64, y: 185, fill: '#5FF0C4', filter: 'url(#lr-glow)', opacity: 0.85 }, 'Live'));
+  script.appendChild(svg('text', { x: 69, y: 191, fill: '#0B3D33', 'fill-opacity': 0.45 }, 'Live'));
+  script.appendChild(svg('text', { x: 64, y: 185, fill: '#FFFFFF', stroke: '#FFFFFF', 'stroke-width': 1.2 }, 'Live'));
   root.appendChild(script);
 
   let y = HERO.top;
   lines.forEach((line, i) => {
-    const size = lineSize(line.length);
+    const size = lineSize(line.length, lines.length);
     const width = Math.min(HERO.maxWidth, Math.round(line.length * size * HERO.charWidth));
     const baseline = Math.round(y + size * 0.74);
     const common = { x: HERO.x, y: baseline, 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': size, textLength: width, lengthAdjust: 'spacingAndGlyphs' };

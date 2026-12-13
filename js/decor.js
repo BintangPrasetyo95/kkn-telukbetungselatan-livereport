@@ -150,7 +150,7 @@ function topCluster(H) {
     blob(-50, y(0.9), 240, 20),
     ring(1080, y(0.9), 240, 180, -14, 76, 'lr-holo-b', 'lr-holo-c'),
     // spiral spring
-    spiral(560, y(0.1), 90, 3, 18),
+    spiral(930, y(0.8), 80, 3, 16),
     // NOT huge: small confetti scattered everywhere
     cube(380, y(0.46), 34, 14), cube(760, y(0.5), 28, -12), cube(250, y(0.1), 30, 20), cube(660, y(0.97), 30, 6), cube(120, y(0.62), 36, -8), cube(900, y(0.62), 32, 16),
     star(450, y(0.93), 30, 14, 'lr-holo-b'), star(215, y(0.3), 24, 0), star(640, y(0.4), 22, 20), star(800, y(0.2), 28, -14),
@@ -162,7 +162,7 @@ function topCluster(H) {
 }
 
 /** Height of the title block; nothing decorative reaches below it except the faded edge. */
-const TOP_ZONE = 540;
+const TOP_ZONE = 420;
 
 /**
  * @param {number} [heroBottom] unused: the top zone has a fixed height (kept so callers need no change)

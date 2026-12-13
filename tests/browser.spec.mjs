@@ -294,7 +294,7 @@ test('frame: structure, constant texts and logos', async () => {
   const brand = await boxOf('.brand');
   assert.ok(brand.right < tile.left + 40 && brand.bottom <= bar.top + 4, `brand stickers sit left of the date tile, above the bar ${JSON.stringify(brand)}`);
   const hero = await boxOf('.hero-title');
-  assert.ok(hero.bottom <= 520, `hero ends by y 520 so the photo keeps the middle: ${hero.bottom}`);
+  assert.ok(hero.bottom <= 420, `hero ends by y 420 so the photo keeps the space: ${hero.bottom}`);
   const display = await page.evaluate(() => ['.bar-handle', '.dt-num', '.tag-lime', '.info'].map((q) => getComputedStyle(document.querySelector('#story ' + q)).fontFamily));
   for (const f of display) assert.match(f, /^"?(Bricolage|Unbounded|Inter)/, 'display faces');
 });
@@ -313,7 +313,7 @@ test('frame: text stays on the canvas and nothing overlaps, with worst-case cont
     for (const [a, b] of pairs) assert.ok(!overlaps(items[a], items[b]), `${a} overlaps ${b}: ${JSON.stringify([items[a], items[b]])}`);
     assert.ok(items.barText.top >= items.bar.top && items.barText.bottom <= items.bar.bottom, 'bar text inside the bar');
     assert.ok(items.infos.top >= items.hero.bottom, `detail stickers stay below the hero: ${items.infos.top} vs ${items.hero.bottom}`);
-    assert.ok(items.hero.bottom <= 520, `hero bottom ${items.hero.bottom}`);
+    assert.ok(items.hero.bottom <= 420, `hero bottom ${items.hero.bottom}`);
     // the photo's middle zone stays clear: top block ends by 520, bottom block starts after 1300 (two compact chip rows at most)
     assert.ok(items.infos.top >= 1240 && items.infos.bottom - items.infos.top < 140, `chips are at most two rows below y 1240: ${JSON.stringify(items.infos)}`);
     assert.ok(items.brand.top >= 1380 && items.brand.bottom <= items.bar.top - 40, `brand stickers sit above the bar with a gap: ${JSON.stringify(items.brand)}`);
@@ -348,7 +348,7 @@ test('frame: the title is literal text, and long titles stay within four lines',
     const n = await page.locator('#story .hero-title .title-line').count();
     assert.ok(n >= 1 && n <= 4, `${title.slice(0, 20)}: ${n} lines`);
     const h = (await boxOf('.hero-title')).bottom;
-    assert.ok(h <= 520, `${title.slice(0, 20)}: hero bottom ${h}`);
+    assert.ok(h <= 420, `${title.slice(0, 20)}: hero bottom ${h}`);
   }
 });
 
@@ -668,8 +668,8 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
     const hero = boxes.hero;
     const rect = (b) => [Math.round(b.left), Math.round(b.top), Math.max(1, Math.round(b.width)), Math.max(1, Math.round(b.height))];
     const [titleArea, leftOfTitle, barBg, handle, place, brand] = await pngRects(buf, [
-      [HERO_X, Math.round(hero.top + 300), 940, Math.max(60, Math.round(hero.height - 340))], // the title lines
-      [2, 330, 60, 120],                                                                    // dish/scrim just left of the title
+      [HERO_X, Math.round(hero.top + 215), 940, Math.max(40, Math.round(hero.height - 255))], // the title lines
+      [2, 130, 60, 100],                                                                    // dish/scrim just left of the title
       [20, 1800, 60, 100],                                                                  // plain bar
       rect(boxes.handle),
       rect(boxes.place),
