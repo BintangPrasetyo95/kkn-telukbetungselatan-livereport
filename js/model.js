@@ -2,7 +2,7 @@
 
 /** @typedef {'frame'|'photo'|'announcement'|'stats'} Layout */
 /** @typedef {{label: string, value: string}} Stat */
-/** @typedef {{layout: Layout, program: string, title: string, caption: string, location: string, time: string, dayNo: number|null, dateText: string, photoUrl: string|null, stats: Stat[]}} Report */
+/** @typedef {{layout: Layout, program: string, title: string, caption: string, location: string, time: string, dayNo: number|null, dateText: string, date: string, instagram: string, photoUrl: string|null, stats: Stat[]}} Report */
 /** @typedef {{icon: 'pin'|'clock'|'day', text: string}} Chip */
 
 export const SAFE = Object.freeze({ width: 1080, height: 1920, top: 250, bottom: 340, side: 60 });
@@ -17,6 +17,28 @@ export function formatDateID(d) {
   return `${d.getDate()} ${MONTHS_ID[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+const WEEKDAYS_ID = ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'];
+
+/** @param {Date} d @returns {string} local date as YYYY-MM-DD (what <input type=date> uses) */
+export function toISODate(d) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/**
+ * Parts for the frame layout's date tile.
+ * @param {string} iso YYYY-MM-DD
+ * @returns {{weekday: string, dd: string, mm: string, yy: string}|null} null when iso is not a real date
+ */
+export function dateParts(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof iso === 'string' ? iso.trim() : '');
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(y, mo - 1, d);
+  if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null;
+  return { weekday: WEEKDAYS_ID[date.getDay()], dd: m[3], mm: m[2], yy: m[1].slice(2) };
+}
+
 /** @param {Date} now @returns {Report} */
 export function defaultReport(now) {
   return {
@@ -28,6 +50,8 @@ export function defaultReport(now) {
     time: '',
     dayNo: null,
     dateText: formatDateID(now),
+    date: toISODate(now),
+    instagram: '@kkn.unilatelukbetung_2027',
     photoUrl: null,
     stats: [
       { label: 'Peserta', value: '25' },
@@ -35,6 +59,16 @@ export function defaultReport(now) {
       { label: 'Titik kegiatan', value: '3' },
     ],
   };
+}
+
+/**
+ * Instagram handle for display: letters, digits, dots and underscores only, one leading "@".
+ * Anything pasted around it (spaces, a profile URL's slashes) is dropped.
+ * @param {string} raw @returns {string} "@name", or "" when nothing usable is left
+ */
+export function igHandle(raw) {
+  const name = String(raw ?? '').trim().replace(/^.*instagram\.com\//i, '').replace(/[^A-Za-z0-9._]/g, '');
+  return name ? `@${name}` : '';
 }
 
 /** @param {Report} r @returns {Chip[]} only non-empty fields, order: pin, clock, day */

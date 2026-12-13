@@ -1,10 +1,8 @@
-// Static decoration for the frame layout, after the reference artwork: sparkles, dot grids, swirl
-// outlines, a mic and the bottom sound wave. Everything sits on the bands or behind the stickers, never
-// over the info sheet. Built with createElementNS from static values only; it takes no user input.
-// It is drawn over the glass bands and carries no text, so it may sit in the Instagram UI zones.
+// Holographic glass shapes for the frame layout: a jade glass dish behind the title, 3D bars and
+// rings that bleed off the edges. Plain SVG gradients and strokes only (no backdrop blur, no blend
+// modes) so the PNG export matches the preview. Built from static values; it takes no user input.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const MINT = '#C8F7E6';
 
 /**
  * @param {string} tag
@@ -19,115 +17,86 @@ function node(tag, attrs = {}, children = []) {
   return n;
 }
 
-/** Four-point sparkle, unit size, centred on 0,0. */
-const SPARKLE = 'M0 -1 C.1 -.32 .32 -.1 1 0 C.32 .1 .1 .32 0 1 C-.1 .32 -.32 .1 -1 0 C-.32 -.1 -.1 -.32 0 -1Z';
+/** Hue ramps: jade, mint and cyan, shifting to lime and a touch of lilac like the reference's iridescence. */
+const RAMPS = {
+  'lr-holo-a': [[0, '#7FE7F0'], [0.28, '#2FD6A4'], [0.5, '#C8F560'], [0.72, '#5ED3C0'], [0.9, '#B9A7FF'], [1, '#7FE7F0']],
+  'lr-holo-b': [[0, '#C8F7E6'], [0.32, '#2FD6A4'], [0.6, '#14806A'], [0.85, '#7FE7F0'], [1, '#C8F7E6']],
+  'lr-holo-c': [[0, '#0B3D33'], [0.4, '#14806A'], [0.7, '#2FD6A4'], [1, '#B9F5E4']],
+};
 
-/** @param {number} x @param {number} y @param {number} size @param {number} [opacity] */
-function sparkle(x, y, size, opacity = 0.95) {
-  return node('path', { d: SPARKLE, transform: `translate(${x} ${y}) scale(${size})`, fill: '#fff', 'fill-opacity': opacity });
+function defs() {
+  const ramps = Object.entries(RAMPS).map(([id, stops]) => node('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 },
+    stops.map(([o, c]) => node('stop', { offset: o, 'stop-color': c }))));
+  const dish = node('linearGradient', { id: 'lr-dish', x1: 0, y1: 0, x2: 1, y2: 1 }, [
+    node('stop', { offset: 0, 'stop-color': '#0B3D33', 'stop-opacity': 0.62 }),
+    node('stop', { offset: 0.65, 'stop-color': '#14806A', 'stop-opacity': 0.4 }),
+    node('stop', { offset: 1, 'stop-color': '#2FD6A4', 'stop-opacity': 0.22 }),
+  ]);
+  const pearl = node('radialGradient', { id: 'lr-pearl', cx: 0.35, cy: 0.3, r: 0.8 }, [
+    node('stop', { offset: 0, 'stop-color': '#FFFFFF' }),
+    node('stop', { offset: 0.35, 'stop-color': '#C8F7E6' }),
+    node('stop', { offset: 0.7, 'stop-color': '#2FD6A4' }),
+    node('stop', { offset: 1, 'stop-color': '#B9A7FF' }),
+  ]);
+  return node('defs', {}, [...ramps, dish, pearl]);
+}
+
+/** A thick tilted ring: a darker copy offset downwards is its wall, the face has the iridescent ramp. */
+function ring(cx, cy, rx, ry, rot, thick, face = 'lr-holo-a', wall = 'lr-holo-c') {
+  const shape = (dx, dy, fill) => node('path', {
+    d: `M${cx - rx} ${cy} a${rx} ${ry} 0 1 0 ${2 * rx} 0 a${rx} ${ry} 0 1 0 ${-2 * rx} 0 Z `
+      + `M${cx - rx + thick} ${cy} a${rx - thick} ${ry - thick * 1.1} 0 1 0 ${2 * (rx - thick)} 0 a${rx - thick} ${ry - thick * 1.1} 0 1 0 ${-2 * (rx - thick)} 0 Z`,
+    'fill-rule': 'evenodd', fill: `url(#${fill})`, transform: `translate(${dx} ${dy})`,
+  });
+  const g = node('g', { transform: `rotate(${rot} ${cx} ${cy})` });
+  g.append(
+    shape(thick * 0.45, thick * 0.6, wall),
+    shape(0, 0, face),
+    node('ellipse', { cx, cy, rx, ry, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.75, 'stroke-width': 3, 'stroke-dasharray': `${rx * 1.6} ${rx * 6}`, 'stroke-linecap': 'round' }),
+  );
+  return g;
+}
+
+/** A glass bar: side face, front face and a highlight edge. */
+function bar(front, side, edge) {
+  return node('g', {}, [
+    node('polygon', { points: side, fill: 'url(#lr-holo-c)', 'fill-opacity': 0.95 }),
+    node('polygon', { points: front, fill: 'url(#lr-holo-a)' }),
+    node('polyline', { points: edge, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.8, 'stroke-width': 3, 'stroke-linejoin': 'round' }),
+  ]);
 }
 
 /**
- * Grid of dots whose opacity fades column by column.
- * @param {number} x @param {number} y @param {number} cols @param {number} rows
- * @param {number} gap @param {number} r @param {number[]} fade one opacity per column
+ * @param {number} [heroBottom] y where the title ends; the glass dish behind it grows to cover it
+ * @returns {SVGSVGElement} 1080x1920 decor layer: no pointer events, hidden from assistive tech
  */
-function dots(x, y, cols, rows, gap, r, fade) {
-  const g = node('g', { fill: '#fff' });
-  for (let c = 0; c < cols; c++) {
-    for (let row = 0; row < rows; row++) {
-      g.appendChild(node('circle', { cx: x + c * gap, cy: y + row * gap, r, 'fill-opacity': fade[c] ?? fade[fade.length - 1] }));
-    }
-  }
-  return g;
-}
-
-/** Concentric thin outlines, like the reference's swirl in the top right corner. */
-function swirls() {
-  const base = 'M640 40 C690 -50 830 -40 862 40 C894 120 808 176 852 238 C896 300 990 262 1012 338 C1030 404 968 446 920 486';
-  const g = node('g', { fill: 'none', stroke: '#fff', 'stroke-linecap': 'round' });
-  for (let i = 0; i < 5; i++) {
-    g.appendChild(node('path', {
-      d: base,
-      transform: `translate(${i * 19} ${i * 13})`,
-      'stroke-width': 2.6 - i * 0.2,
-      'stroke-opacity': (0.5 - i * 0.075).toFixed(3),
-    }));
-  }
-  return g;
-}
-
-/** Vintage microphone, tilted, peeking out behind the LIVE sticker. */
-function mic() {
-  const stroke = { fill: 'none', stroke: '#fff', 'stroke-width': 3.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-opacity': 0.9 };
-  const g = node('g', { transform: 'translate(62 104) rotate(-24) scale(1.12)' });
-  g.appendChild(node('rect', { x: -34, y: -74, width: 68, height: 112, rx: 34, ...stroke, fill: '#fff', 'fill-opacity': 0.16 }));
-  for (const y of [-44, -22, 0]) g.appendChild(node('path', { d: `M-34 ${y} H34`, ...stroke, 'stroke-width': 2.2, 'stroke-opacity': 0.55 }));
-  g.appendChild(node('path', { d: 'M0 -74 V38', ...stroke, 'stroke-width': 2.2, 'stroke-opacity': 0.55 }));
-  g.appendChild(node('path', { d: 'M-48 10 C-48 66 48 66 48 10', ...stroke }));
-  g.appendChild(node('path', { d: 'M0 56 V104 M-22 104 H22', ...stroke }));
-  return g;
-}
-
-/** Sound-wave bars, bottom left, mint. Half heights in px, centred on one baseline. */
-const BARS = [14, 30, 52, 24, 64, 90, 46, 70, 104, 58, 38, 80, 110, 66, 42, 28, 72, 96, 54, 34, 60, 84, 40, 22, 36, 18];
-
-function waveBars() {
-  const g = node('g', { fill: MINT, 'fill-opacity': 0.96 });
-  BARS.forEach((h, i) => {
-    g.appendChild(node('rect', { x: 4 + i * 15, y: 1812 - h * 0.75, width: 8, height: h * 1.5, rx: 4 }));
-  });
-  return g;
-}
-
-/** Soft wave shape across the bottom, behind the plates. */
-function waveShape() {
-  const g = node('g');
-  g.appendChild(node('path', {
-    d: 'M0 1832 C120 1802 300 1792 440 1742 C560 1706 800 1704 1080 1714 V1920 H0 Z',
-    fill: 'url(#lr-wave)',
-  }));
-  g.appendChild(node('path', {
-    d: 'M0 1832 C120 1802 300 1792 440 1742 C560 1706 800 1704 1080 1714',
-    fill: 'none', stroke: '#fff', 'stroke-opacity': 0.5, 'stroke-width': 2.5,
-  }));
-  g.appendChild(node('path', {
-    d: 'M0 1872 C220 1840 480 1850 700 1810 S960 1770 1080 1782 V1920 H0 Z',
-    fill: '#fff', 'fill-opacity': 0.08,
-  }));
-  return g;
-}
-
-function defs() {
-  const grad = node('linearGradient', { id: 'lr-wave', x1: 0, y1: 0, x2: 0, y2: 1 }, [
-    node('stop', { offset: 0, 'stop-color': MINT, 'stop-opacity': 0.24 }),
-    node('stop', { offset: 1, 'stop-color': '#2FD6A4', 'stop-opacity': 0.06 }),
-  ]);
-  return node('defs', {}, [grad]);
-}
-
-/** @returns {SVGSVGElement} 1080x1920 decor layer: no pointer events, hidden from assistive tech */
-export function buildDecor() {
+export function buildDecor(heroBottom = 560) {
   const svg = /** @type {SVGSVGElement} */ (node('svg', {
     viewBox: '0 0 1080 1920', width: 1080, height: 1920, class: 'decor', 'aria-hidden': 'true', focusable: 'false',
   }));
   svg.style.pointerEvents = 'none';
+
+  // the dish is centred on the title block and reaches a little past it
+  const dishR = Math.max(300, Math.round((heroBottom + 60) / 2));
+  const dishY = Math.round(heroBottom + 60 - dishR);
+  const dish = node('g', {}, [
+    node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'url(#lr-dish)', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2.5 }),
+    node('ellipse', { cx: 330, cy: dishY, rx: 610, ry: dishR - 48, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.22, 'stroke-width': 2 }),
+    node('path', { d: `M-250 ${dishY + 140} C-120 ${dishY + 330} 260 ${dishY + 370} 520 ${dishY + 280}`, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.5, 'stroke-width': 3, 'stroke-linecap': 'round' }),
+  ]);
+
   svg.append(
     defs(),
-    swirls(),
-    waveShape(),
-    waveBars(),
-    dots(20, 330, 3, 6, 30, 4.5, [0.8, 0.55, 0.3]),
-    dots(1006, 1000, 3, 6, 30, 4.5, [0.3, 0.55, 0.8]),
-    mic(),
-    sparkle(340, 38, 34),
-    sparkle(376, 84, 18, 0.9),
-    sparkle(362, 8, 10, 0.75),
-    sparkle(44, 560, 16, 0.9),
-    sparkle(1040, 1300, 22, 0.9),
-    sparkle(1012, 1356, 11, 0.75),
-    sparkle(50, 1400, 15, 0.85),
-    sparkle(1030, 620, 14, 0.8),
+    dish,
+    // top right: a 3D bar coming in from the edge
+    bar('860,110 1080,70 1080,210 910,262', '860,110 910,262 910,346 860,196', '860,110 1080,70'),
+    // left middle: a ring cut by the edge
+    ring(30, 840, 118, 168, -16, 46),
+    // bottom left: a diagonal bar
+    bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
+    // bottom right, partly behind the date tile: a ring and a pearl
+    node('ellipse', { cx: 1000, cy: 1850, rx: 66, ry: 74, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 }),
+    ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c'),
   );
   return svg;
 }

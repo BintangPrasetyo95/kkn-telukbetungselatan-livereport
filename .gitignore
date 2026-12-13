@@ -4,3 +4,4 @@ tests/out/
 
 # reference artwork from another campus: never commit
 image.png
+temp/

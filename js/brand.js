@@ -1,0 +1,80 @@
+// The frame layout's brand cluster: "KKN Teluk Betung Selatan 2027" as a pile of die-cut stickers
+// (lime KKN tag, jade ribbon, 2027 starburst, sparkles, a squiggle). Static SVG built from constant
+// text and numbers; it takes no user input. Plain paint only, so the PNG export matches the preview.
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** @param {string} tag @param {Record<string, string|number>} [attrs] @param {string} [text] */
+function svg(tag, attrs = {}, text) {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+const JADE_DEEP = '#0B3D33';
+const SPARKLE = 'M0 -1 C.12 -.3 .3 -.12 1 0 C.3 .12 .12 .3 0 1 C-.12 .3 -.3 .12 -1 0 C-.3 -.12 -.12 -.3 0 -1Z';
+
+function sparkle(x, y, size, fill = '#FFFFFF') {
+  return svg('path', { d: SPARKLE, transform: `translate(${x} ${y}) scale(${size})`, fill });
+}
+
+/** Points of a star with `n` tips. */
+function starburst(cx, cy, outer, inner, n) {
+  const pts = [];
+  for (let i = 0; i < n * 2; i++) {
+    const r = i % 2 === 0 ? outer : inner;
+    const a = (Math.PI * i) / n - Math.PI / 2;
+    pts.push(`${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`);
+  }
+  return pts.join(' ');
+}
+
+/**
+ * Sticker pile: a big KKN tag and a 2027 starburst on top, the place name on a wide ribbon below. They tilt
+ * and overlap their edges, never their lettering, so every word stays readable.
+ * @returns {SVGSVGElement} 740x300, class "brand"
+ */
+export function buildBrand() {
+  const root = /** @type {SVGSVGElement} */ (svg('svg', { class: 'brand', width: 740, height: 300, viewBox: '0 0 740 300', 'aria-hidden': 'true', focusable: 'false' }));
+
+  const lime = svg('linearGradient', { id: 'lr-lime', x1: 0, y1: 0, x2: 0, y2: 1 });
+  lime.append(svg('stop', { offset: 0, 'stop-color': '#E8FF9A' }), svg('stop', { offset: 1, 'stop-color': '#A8EC4A' }));
+  const mint = svg('linearGradient', { id: 'lr-mintstar', x1: 0, y1: 0, x2: 1, y2: 1 });
+  mint.append(svg('stop', { offset: 0, 'stop-color': '#FFFFFF' }), svg('stop', { offset: 1, 'stop-color': '#B9F5E4' }));
+  const shadow = svg('filter', { id: 'lr-sticker-shadow', x: '-20%', y: '-20%', width: '150%', height: '160%' });
+  shadow.append(svg('feDropShadow', { dx: 0, dy: 8, stdDeviation: 7, 'flood-color': '#031813', 'flood-opacity': 0.4 }));
+  const defs = svg('defs');
+  defs.append(lime, mint, shadow);
+  root.appendChild(defs);
+
+  // squiggle under the ribbon
+  root.appendChild(svg('path', { d: 'M420 286 q16 -16 32 0 t32 0 t32 0 t32 0 t32 0 t32 0', fill: 'none', stroke: '#D9FF70', 'stroke-width': 9, 'stroke-linecap': 'round' }));
+
+  // ribbon: TELUK BETUNG SELATAN, one line, large
+  const ribbon = svg('g', { transform: 'rotate(1.5 360 222)', filter: 'url(#lr-sticker-shadow)' });
+  ribbon.append(
+    svg('path', { d: 'M14 180 H706 L678 222 L706 264 H14 L42 222 Z', fill: JADE_DEEP, stroke: '#FFFFFF', 'stroke-width': 9, 'stroke-linejoin': 'round' }),
+    svg('text', { x: 360, y: 236, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 800, 'font-size': 38, fill: '#FFFFFF', textLength: 580, lengthAdjust: 'spacingAndGlyphs' }, 'TELUK BETUNG SELATAN'),
+  );
+  root.appendChild(ribbon);
+
+  // KKN tag
+  const tag = svg('g', { transform: 'rotate(-5 190 80)', filter: 'url(#lr-sticker-shadow)' });
+  tag.append(
+    svg('rect', { x: 16, y: 14, width: 372, height: 138, rx: 32, fill: 'url(#lr-lime)', stroke: '#FFFFFF', 'stroke-width': 10 }),
+    svg('text', { x: 202, y: 120, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 106, fill: JADE_DEEP, textLength: 300, lengthAdjust: 'spacingAndGlyphs' }, 'KKN'),
+  );
+  root.appendChild(tag);
+
+  // 2027 starburst
+  const burst = svg('g', { transform: 'rotate(9 580 84)', filter: 'url(#lr-sticker-shadow)' });
+  burst.append(
+    svg('polygon', { points: starburst(580, 84, 98, 80, 14), fill: 'url(#lr-mintstar)', stroke: JADE_DEEP, 'stroke-width': 6, 'stroke-linejoin': 'round' }),
+    svg('text', { x: 580, y: 102, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 50, fill: JADE_DEEP, textLength: 124, lengthAdjust: 'spacingAndGlyphs' }, '2027'),
+  );
+  root.appendChild(burst);
+
+  root.append(sparkle(430, 30, 20), sparkle(468, 150, 11, '#D9FF70'), sparkle(24, 280, 16), sparkle(724, 168, 18));
+  return root;
+}

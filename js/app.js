@@ -32,6 +32,8 @@ export function readForm(form, photoUrl) {
     time: val('time'),
     dayNo: Number.isFinite(day) && day > 0 ? day : null,
     dateText: val('dateText'),
+    date: val('date'),
+    instagram: val('instagram'),
     photoUrl: photoUrl || null,
     stats,
   };
@@ -266,6 +268,11 @@ export async function exportPng(story) {
     // Kick the load explicitly: fonts.ready alone resolves at once if layout has not requested the font yet.
     await Promise.all([
       document.fonts.load('800 40px Inter'),
+      document.fonts.load('800 60px Bricolage'),
+      document.fonts.load('600 30px Bricolage'),
+      document.fonts.load('900 60px Unbounded'),
+      document.fonts.load('800 40px Unbounded'),
+      document.fonts.load('200px "Kaushan Script"'),
       document.fonts.load('600 30px Inter'),
       document.fonts.load('350 40px Inter'),
     ]);
@@ -400,6 +407,8 @@ function init() {
   set('title', def.title);
   set('caption', def.caption);
   set('dateText', def.dateText);
+  set('date', def.date);
+  set('instagram', def.instagram);
   def.stats.slice(0, STAT_ROWS).forEach((s, i) => {
     set(`statLabel${i + 1}`, s.label);
     set(`statValue${i + 1}`, s.value);

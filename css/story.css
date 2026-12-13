@@ -10,6 +10,20 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Unbounded";
+  src: url("../fonts/unbounded-latin.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Kaushan Script";
+  src: url("../fonts/kaushan-script-latin.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
   font-family: "Inter";
   src: url("../fonts/inter-var.woff2") format("woff2");
   font-weight: 100 900;
@@ -19,6 +33,7 @@
 
 :root {
   --display: "Bricolage", "Inter", system-ui, sans-serif;
+  --display-wide: "Unbounded", "Bricolage", "Inter", system-ui, sans-serif;
   --jade-deep: #0B3D33;
   --jade-mid: #14806A;
   --jade-bright: #2FD6A4;
@@ -338,43 +353,24 @@
   color: var(--mint);
 }
 
-/* ---------- frame ----------
-   Four frosted bands around a crisp photo window (x 100..980, y 90..1695, measured from the reference), tilted stickers, a logo
-   pill, a photo strip and two plates. Everything is positioned in canvas px. Every blurred element
-   is a .glass so the export frost layer (see below) covers it. The stickers are tilted, and a frost
-   box cannot follow a rotation, so they are tinted flat instead of blurred. */
-#story[data-layout="frame"] .bg::after { background: none; }
-
-#story[data-layout="frame"] .band {
-  position: absolute;
-  width: auto;
-  max-height: none;
-  display: block;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background:
-    linear-gradient(160deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 100%),
-    rgba(11, 61, 51, .8);
-  box-shadow: none;
-  -webkit-backdrop-filter: blur(34px) saturate(125%);
-  backdrop-filter: blur(34px) saturate(125%);
+/* ---------- frame (holographic) ----------
+   After the reference style: the photo runs full bleed, a script word over huge chrome type at the top,
+   iridescent glass shapes bleeding off the edges, a pale bar at the bottom and a tall frosted date tile.
+   Hues are jade, mint and cyan with lime accents and a touch of lilac. Only the date tile, the caption
+   card and the logo pill are glass (backdrop blur); everything else is plain paint so the PNG matches. */
+#story[data-layout="frame"] {
+  --lime-a: #D9FF70;
+  --lime-b: #A8EC4A;
+  --bar-bg: #D8F5E9;
 }
-#story[data-layout="frame"] .band-top { left: 0; top: 0; width: 1080px; height: 90px; }
-#story[data-layout="frame"] .band-bottom { left: 0; top: 1695px; width: 1080px; height: 225px; }
-#story[data-layout="frame"] .band-left { left: 0; top: 90px; width: 100px; height: 1605px; }
-#story[data-layout="frame"] .band-right { left: 980px; top: 90px; width: 100px; height: 1605px; }
-
-/* the window itself is empty: the photo shows through. Only its edge is drawn. */
-#story[data-layout="frame"] .window {
+#story[data-layout="frame"] .bg::after { background: none; }
+#story .scrim {
   position: absolute;
-  left: 100px;
-  top: 90px;
-  width: 880px;
-  height: 1605px;
-  border: 2px solid rgba(255, 255, 255, .55);
-  box-shadow: 0 0 46px rgba(var(--ink-shadow), .4);
+  inset: 0;
   pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(6, 48, 40, .62) 0%, rgba(6, 48, 40, .3) 26%, rgba(6, 48, 40, 0) 42%),
+    linear-gradient(0deg, rgba(6, 48, 40, .34) 0%, rgba(6, 48, 40, 0) 24%);
 }
 #story .decor {
   position: absolute;
@@ -385,47 +381,163 @@
   pointer-events: none;
 }
 
-/* stickers: LIVE light, REPORT deep jade. Condensed heavy display type: the one loud thing on the canvas. */
-#story .sticker {
+/* hero: script word and chrome title are SVG (js/hero.js); the lime tag is HTML */
+#story .hero { position: absolute; left: 0; top: 0; width: 1080px; pointer-events: none; }
+#story .hero-title { position: absolute; left: 0; top: 0; overflow: visible; }
+#story .tag-lime {
+  /* big die-cut sticker: lime face, white edge, a hard jade offset like a screen-printed layer */
   position: absolute;
-  white-space: nowrap;
-  font-family: var(--display);
-  font-weight: 800;
-  font-stretch: 78%;
+  left: 440px;
+  top: 112px;
+  padding: 16px 40px 20px 36px;
+  border-radius: 30px;
+  border: 8px solid #fff;
+  font-family: var(--display-wide);
+  font-weight: 900;
+  font-size: 76px;
+  letter-spacing: .01em;
   line-height: 1;
-  text-shadow: none;
-  border-radius: 10px;
-}
-#story .sticker-live {
-  left: 112px;
-  top: 44px;
-  padding: 14px 40px 20px;
-  font-size: 104px;
-  letter-spacing: .02em;
   color: var(--jade-deep);
-  background: linear-gradient(135deg, rgba(255, 255, 255, .93) 0%, rgba(200, 247, 230, .8) 100%);
-  border: 1px solid rgba(255, 255, 255, .75);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .95), 0 16px 36px rgba(var(--ink-shadow), .34);
-  transform: rotate(-3deg);
+  background: linear-gradient(180deg, #E8FF9A 0%, var(--lime-a) 38%, var(--lime-b) 100%);
+  box-shadow: 10px 12px 0 var(--jade-deep), 10px 12px 0 3px #fff, 0 26px 40px rgba(var(--ink-shadow), .4);
+  transform: rotate(-4deg);
 }
-#story .sticker-report {
-  left: 86px;
-  top: 172px;
-  padding: 12px 36px 17px;
-  font-size: 70px;
-  letter-spacing: .08em;
-  color: #fff;
-  background: linear-gradient(135deg, rgba(11, 61, 51, .9) 0%, rgba(20, 128, 106, .82) 100%);
-  border: 1px solid rgba(255, 255, 255, .34);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .3), 0 16px 36px rgba(var(--ink-shadow), .34);
-  transform: rotate(2deg);
+#story .tag-lime::before {  /* live dot, top-left corner */
+  content: "";
+  position: absolute;
+  left: -30px;
+  top: -30px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #FF4D6D;
+  border: 6px solid #fff;
+  box-shadow: 0 6px 12px rgba(var(--ink-shadow), .35);
 }
 
-/* logo pill with two white round chips */
+/* KKN Teluk Betung Selatan 2027: a pile of die-cut stickers (js/brand.js), with the report's details as
+   sticker chips above it. Left side only; the date tile and the logos own the right. No glass here. */
+#story .brand { position: absolute; left: 36px; top: 1420px; overflow: visible; }
+#story .infos {
+  position: absolute;
+  left: 50px;
+  bottom: 520px;           /* the chips grow upward from y 1400, clear of the brand stickers */
+  width: 730px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px 12px;
+}
+#story .info {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 22px 12px 18px;
+  border-radius: 20px;
+  border: 3px solid #fff;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 30px;
+  line-height: 1.05;
+  color: var(--jade-deep);
+  background: var(--mint);
+  box-shadow: 0 10px 22px rgba(var(--ink-shadow), .36);
+}
+#story .info:nth-child(1) { transform: rotate(-2deg); }
+#story .info:nth-child(2) { transform: rotate(1.5deg); }
+#story .info:nth-child(3) { transform: rotate(-1deg); }
+#story .info:nth-child(4) { transform: rotate(2deg); }
+#story .info-place { background: #fff; }
+#story .info-time { background: #BFF1FA; }
+#story .info-day, #story .info-program { background: linear-gradient(180deg, var(--lime-a) 0%, var(--lime-b) 100%); }
+#story .info-program { background: var(--mint); }
+#story .info .icon { flex: none; width: 30px; height: 30px; fill: none; stroke: var(--jade-deep); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#story .info-text { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* bottom bar: Instagram information on a solid pale jade bar */
+#story .bar {
+  position: absolute;
+  left: 0;
+  top: 1730px;
+  width: 1080px;
+  height: 190px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 0 0 60px;
+  background: linear-gradient(180deg, #E3F9F0 0%, var(--bar-bg) 100%);
+  box-shadow: 0 -14px 44px rgba(var(--ink-shadow), .22), inset 0 1.5px 0 rgba(255, 255, 255, .9);
+  color: var(--jade-deep);
+}
+#story .ig-mark {
+  flex: none;
+  width: 104px;
+  height: 104px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 30px;
+  background: linear-gradient(145deg, #2FD6A4 0%, #14806A 60%, #0B3D33 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .5), 0 12px 24px rgba(var(--ink-shadow), .25);
+  transform: rotate(-4deg);
+}
+#story .ig-mark .icon { width: 60px; height: 60px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#story .ig-text { display: flex; flex-direction: column; min-width: 0; width: 600px; }  /* stops short of the date tile at x 802 */
+#story .bar-handle {
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 40px;         /* fits the full @kkn.unilatelukbetung_2027 on one line */
+  line-height: 1.1;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* date tile: tall frosted glass rising out of the bar */
+#story[data-layout="frame"] .datetile {
+  position: absolute;
+  left: 802px;
+  top: 1505px;
+  width: 190px;
+  height: 340px;
+  padding: 22px 0 0;
+  gap: 2px;
+  align-items: center;
+  border-radius: 22px;
+  background:
+    linear-gradient(165deg, rgba(255, 255, 255, .62) 0%, rgba(200, 247, 230, .34) 100%),
+    rgba(185, 235, 220, .3);
+  border: 1px solid rgba(255, 255, 255, .85);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .95), 0 22px 50px rgba(var(--ink-shadow), .32);
+  -webkit-backdrop-filter: blur(24px) saturate(160%);
+  backdrop-filter: blur(24px) saturate(160%);
+}
+#story .dt-day {
+  font-family: var(--display-wide);
+  font-weight: 800;
+  font-size: 40px;
+  line-height: 1.1;
+  color: var(--jade-deep);
+}
+#story .dt-num {
+  font-family: var(--display-wide);
+  font-weight: 900;
+  font-size: 70px;
+  line-height: 1;
+  letter-spacing: -.02em;
+  color: #fff;
+  /* embossed: a stack of jade shadows reads as the chrome numerals' depth */
+  text-shadow: 1px 1px 0 #3CBFA0, 2px 2px 0 #26A185, 3px 3px 0 #178069, 4px 4px 0 #0E6350, 0 10px 16px rgba(11, 61, 51, .35);
+}
+
+/* logos: a glass pill with two white round chips, flush to the right edge above the date tile */
 #story[data-layout="frame"] .logos {
   position: absolute;
   right: 0;
-  top: 32px;
+  top: 1340px;
   width: auto;
   max-height: none;
   padding: 14px 24px 14px 18px;
@@ -460,104 +572,6 @@
   object-fit: contain;
 }
 #story .logo[hidden], #story[data-layout="frame"] .logos[hidden] { display: none; }
-
-/* Info sheet: rises from the bottom of the window like a sheet. Its sides and bottom are the window's
-   edges (x 100 and 980, y 1695), so it sits on the frame's grid instead of floating. Jade glass, top
-   corners only rounded. Text bottom stays above y 1670 (Instagram's own 250 px bottom margin). */
-#story[data-layout="frame"] .strip {
-  position: absolute;
-  left: 100px;
-  width: 880px;
-  bottom: 225px;
-  max-height: 640px;
-  padding: 40px 48px 44px;
-  gap: 20px;
-  border: 0;
-  border-top: 1px solid rgba(255, 255, 255, .36);
-  border-radius: 56px 56px 0 0;
-  background:
-    linear-gradient(160deg, rgba(47, 214, 164, .12) 0%, rgba(47, 214, 164, 0) 50%),
-    linear-gradient(180deg, rgba(9, 78, 64, .9) 0%, rgba(7, 50, 42, .92) 100%);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .34);
-  -webkit-backdrop-filter: blur(30px) saturate(130%);
-  backdrop-filter: blur(30px) saturate(130%);
-}
-#story[data-layout="frame"] .strip .eyebrow { align-items: center; }
-#story[data-layout="frame"] .strip .program {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font-family: var(--display);
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: 0;
-  text-transform: none;
-}
-/* the live dot: this card is a live report */
-#story[data-layout="frame"] .strip .program::before {
-  content: "";
-  flex: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--jade-bright, #2FD6A4);
-  box-shadow: 0 0 0 6px rgba(47, 214, 164, .25);
-}
-#story[data-layout="frame"] .strip .date { font-size: 26px; font-weight: 500; letter-spacing: 0; }
-#story[data-layout="frame"] .title {
-  font-family: var(--display);
-  font-size: 68px;
-  line-height: 1.08;
-  font-weight: 760;
-  font-stretch: 90%;
-  letter-spacing: 0;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-#story[data-layout="frame"] .caption {
-  font-size: 31px;
-  line-height: 1.4;
-  color: rgba(255, 255, 255, .9);
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-#story[data-layout="frame"] .chip {
-  padding: 10px 22px 10px 16px;
-  font-size: 26px;
-}
-#story[data-layout="frame"] .chip .icon { width: 28px; height: 28px; }
-
-/* Bottom band: the wordmark and the place, set as type on the glass and right-aligned to the text edge of
-   the info sheet (x 932). The sound-wave bars fill the left. No boxes. */
-#story[data-layout="frame"] .plate {
-  position: absolute;
-  right: 148px;
-  width: auto;
-  display: block;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  text-align: right;
-}
-#story[data-layout="frame"] .plate-1 {
-  top: 1738px;
-  max-width: 540px;
-  font-family: var(--display);
-  font-size: 80px;
-  line-height: 84px;
-  font-weight: 800;
-  font-stretch: 82%;
-  letter-spacing: .01em;
-  color: #fff;
-}
-#story[data-layout="frame"] .plate-2 {
-  top: 1832px;
-  max-width: 540px;
-  font-size: 34px;
-  line-height: 44px;
-  font-weight: 500;
-  color: var(--mint);
-}
 
 /* ---------- export copy ----------
    js/app.js renders an off-screen clone with the .story-export class through html-to-image. There the

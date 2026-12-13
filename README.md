@@ -1,6 +1,6 @@
 # KKN Live Report
 
-A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. The default **Frame** layout puts the photo in a window inside frosted jade bands, with LIVE / REPORT stickers, two logo chips and a caption strip; the Photo, Announcement and Stats layouts are still in the layout menu. Nothing is uploaded: the photo stays in the browser.
+A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. The default **Frame** layout is a full-bleed photo with a holographic poster look: a chrome title, a big REPORT sticker, KKN Teluk Betung Selatan 2027 stickers, the Instagram account on a bottom bar, a frosted date tile and two logo chips (fill in the Date and Instagram fields); the Photo, Announcement and Stats layouts are still in the layout menu. Nothing is uploaded: the photo stays in the browser.
 
 ## Run it
 
@@ -28,7 +28,7 @@ So for the team, put the folder on an HTTPS static host once and share the link.
 
 On the HTTPS page, Download PNG opens the share sheet (Save Image goes to Photos). If the browser blocks the sheet because the export took too long after the tap, the button changes to **Share / Save image**: tap it once more to share the image that was already made.
 
-The export library (`vendor/html-to-image.js`) and the Inter font (`fonts/inter-var.woff2`) are vendored, so the page makes no network calls at runtime.
+The export library (`vendor/html-to-image.js`) and the fonts (`fonts/`: Inter, Bricolage Grotesque, Unbounded, Kaushan Script) are vendored, so the page makes no network calls at runtime.
 
 ## Logos
 
@@ -54,6 +54,8 @@ npm test
 | `css/story.css` | The 1080x1920 canvas, glass, layouts |
 | `js/render.js` | `renderStory(root, report)`: builds the story DOM with `textContent` only |
 | `js/decor.js` | `buildDecor()`: static SVG decoration for the Frame layout |
+| `js/hero.js` | `buildHeroTitle()` and `wrapTitle()`: the Frame layout's chrome title |
+| `js/brand.js` | `buildBrand()`: the KKN / 2027 / place sticker pile |
 | `js/model.js` | Pure data logic: `defaultReport`, `infoChips`, `cleanStats`, `SAFE` |
 
 All text stays inside Instagram's safe zone: y between 250 and 1580, x between 60 and 1020.

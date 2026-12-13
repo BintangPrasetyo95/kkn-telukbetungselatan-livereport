@@ -1,7 +1,9 @@
 // Turns a Report into DOM inside the fixed 1080x1920 #story element.
 // All user text goes in via textContent; never innerHTML.
-import { infoChips, cleanStats } from './model.js';
+import { infoChips, cleanStats, dateParts, igHandle } from './model.js';
 import { buildDecor } from './decor.js';
+import { buildHeroTitle } from './hero.js';
+import { buildBrand } from './brand.js';
 
 /** Fixed brand tag (top row, or plate 1 in the frame layout); the editable program label lives in the card. */
 const TAG_TEXT = 'KKN TBS 2027';
@@ -19,6 +21,8 @@ const pendingLogos = new Set();
 const ICONS = {
   pin: ['M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z', 'M12 12.2a2.7 2.7 0 1 0 0-5.4 2.7 2.7 0 0 0 0 5.4z'],
   clock: ['M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', 'M12 7.5V12l3 2'],
+  instagram: ['M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V7a4 4 0 0 1 4-4z', 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', 'M17.2 6.8h.01'],
+  spark: ['M12 2l1.8 6.2L20 10l-6.2 1.8L12 18l-1.8-6.2L4 10l6.2-1.8z'],
   day: ['M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v12A1.5 1.5 0 0 1 19 20.5H5A1.5 1.5 0 0 1 3.5 19V7A1.5 1.5 0 0 1 5 5.5z', 'M3.5 10h17', 'M8 3.5v4M16 3.5v4'],
 };
 
@@ -34,7 +38,7 @@ function el(tag, cls, text) {
   return node;
 }
 
-/** @param {'pin'|'clock'|'day'} name */
+/** @param {'pin'|'clock'|'day'|'instagram'|'spark'} name */
 function icon(name) {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 0 24 24');
@@ -162,43 +166,74 @@ function buildLogos() {
   return wrap;
 }
 
-function buildStrip(report) {
-  const date = clean(report.dateText);
-  const program = clean(report.program);
-  const title = clean(report.title);
-  const caption = clean(report.caption);
-  const chips = buildChips(report, ['pin']); // the location sits in plate 2
-  // A lone program label is not worth a strip; it needs real content next to it.
-  if (!title && !caption && !date && !chips) return null;
-  const strip = el('div', 'glass strip');
-  if (program || date) {
-    const eyebrow = el('div', 'eyebrow');
-    if (program) eyebrow.appendChild(el('div', 'program', program));
-    if (date) eyebrow.appendChild(el('div', 'date', date));
-    strip.appendChild(eyebrow);
+/**
+ * Bottom bar: Instagram information. Icon and the handle; without a handle it shows the fixed tag
+ * instead, so the bar is never empty.
+ */
+function buildBar(report) {
+  const bar = el('div', 'bar');
+  const handle = igHandle(report.instagram);
+  if (handle) {
+    const mark = el('div', 'ig-mark');
+    mark.appendChild(icon('instagram'));
+    bar.appendChild(mark);
   }
-  if (title) strip.appendChild(el('div', 'title', title));
-  if (caption) strip.appendChild(el('div', 'caption', caption));
-  if (chips) strip.appendChild(chips);
-  return strip;
+  const text = el('div', 'ig-text');
+  text.appendChild(el('div', 'bar-handle', handle || TAG_TEXT));
+  bar.appendChild(text);
+  return bar;
 }
 
-/** Photo window inside four frosted bands, stickers, logos, an info sheet and a type-only wordmark. */
-function renderFrame(root, report) {
-  for (const side of ['top', 'bottom', 'left', 'right']) root.appendChild(el('div', `glass band band-${side}`));
-  root.appendChild(el('div', 'window'));
-  root.appendChild(buildDecor());
-
-  const strip = buildStrip(report);
-  if (strip) root.appendChild(strip);
-
-  root.appendChild(el('div', 'sticker sticker-live', 'LIVE'));
-  root.appendChild(el('div', 'sticker sticker-report', 'REPORT'));
-  root.appendChild(buildLogos());
-
-  root.appendChild(el('div', 'plate plate-1', TAG_TEXT));
+/**
+ * Sticker chips with the report's details: program, location, time and day. Each is optional; the
+ * container is omitted when none is set.
+ */
+function buildInfoStickers(report) {
+  const wrap = el('div', 'infos');
+  const add = (cls, text, iconName) => {
+    const chip = el('div', `info ${cls}`);
+    if (iconName) chip.appendChild(icon(iconName));
+    chip.appendChild(el('span', 'info-text', text));
+    wrap.appendChild(chip);
+  };
+  const program = clean(report.program);
+  if (program) add('info-program', program);
   const location = clean(report.location);
-  if (location) root.appendChild(el('div', 'plate plate-2', location));
+  if (location) add('info-place', location, 'pin');
+  const time = clean(report.time);
+  if (time) add('info-time', time, 'clock');
+  if (Number.isFinite(report.dayNo) && report.dayNo > 0) add('info-day', `Hari ke-${Math.trunc(report.dayNo)}`, 'day');
+  return wrap.hasChildNodes() ? wrap : null;
+}
+
+/** Tall frosted tile: weekday, then day, month and year as stacked numerals. Null without a valid date. */
+function buildDateTile(date) {
+  const parts = dateParts(date);
+  if (!parts) return null;
+  const tile = el('div', 'glass datetile');
+  tile.appendChild(el('div', 'dt-day', parts.weekday));
+  for (const k of ['dd', 'mm', 'yy']) tile.appendChild(el('div', 'dt-num', parts[k]));
+  return tile;
+}
+
+/** Hero (script word, chrome title, lime tag), glass shapes, info stickers, KKN brand stickers, Instagram bar, date tile, logos. */
+function renderFrame(root, report) {
+  root.appendChild(el('div', 'scrim'));
+  const title = buildHeroTitle(clean(report.title));
+  root.appendChild(buildDecor(Number(title.getAttribute('height'))));
+
+  const hero = el('div', 'hero');
+  hero.appendChild(title);
+  hero.appendChild(el('div', 'tag-lime', 'REPORT'));
+  root.appendChild(hero);
+
+  const infos = buildInfoStickers(report);
+  if (infos) root.appendChild(infos);
+  root.appendChild(buildBrand());
+  root.appendChild(buildBar(report));
+  const tile = buildDateTile(report.date);
+  if (tile) root.appendChild(tile);
+  root.appendChild(buildLogos());
 }
 
 /**
