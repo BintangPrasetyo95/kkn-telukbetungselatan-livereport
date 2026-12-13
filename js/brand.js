@@ -1,5 +1,5 @@
 // The frame layout's brand cluster: "KKN Teluk Betung Selatan 2027" as a pile of die-cut stickers
-// (lime KKN tag, jade ribbon, 2027 starburst, sparkles, a squiggle). Static SVG built from constant
+// (lime KKN tag, jade ribbon, 2027 starburst, a small PERIODE 1 pill, sparkles). Static SVG built from constant
 // text and numbers; it takes no user input. Plain paint only, so the PNG export matches the preview.
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -33,10 +33,10 @@ function starburst(cx, cy, outer, inner, n) {
 /**
  * Sticker pile: a big KKN tag and a 2027 starburst on top, the place name on a wide ribbon below. They tilt
  * and overlap their edges, never their lettering, so every word stays readable.
- * @returns {SVGSVGElement} 740x276, class "brand"
+ * @returns {SVGSVGElement} 740x296, class "brand"
  */
 export function buildBrand() {
-  const root = /** @type {SVGSVGElement} */ (svg('svg', { class: 'brand', width: 740, height: 276, viewBox: '0 0 740 276', 'aria-hidden': 'true', focusable: 'false' }));
+  const root = /** @type {SVGSVGElement} */ (svg('svg', { class: 'brand', width: 740, height: 296, viewBox: '0 0 740 296', 'aria-hidden': 'true', focusable: 'false' }));
 
   const lime = svg('linearGradient', { id: 'lr-lime', x1: 0, y1: 0, x2: 0, y2: 1 });
   lime.append(svg('stop', { offset: 0, 'stop-color': '#E8FF9A' }), svg('stop', { offset: 1, 'stop-color': '#A8EC4A' }));
@@ -47,9 +47,6 @@ export function buildBrand() {
   const defs = svg('defs');
   defs.append(lime, mint, shadow);
   root.appendChild(defs);
-
-  // squiggle under the ribbon
-  root.appendChild(svg('path', { d: 'M470 272 q14 -14 28 0 t28 0 t28 0 t28 0 t28 0 t28 0', fill: 'none', stroke: '#D9FF70', 'stroke-width': 9, 'stroke-linecap': 'round' }));
 
   // ribbon: TELUK BETUNG SELATAN, one line, large
   const ribbon = svg('g', { transform: 'rotate(1.5 360 222)', filter: 'url(#lr-sticker-shadow)' });
@@ -75,6 +72,14 @@ export function buildBrand() {
   );
   root.appendChild(burst);
 
-  root.append(sparkle(430, 30, 20), sparkle(468, 150, 11, '#D9FF70'), sparkle(24, 262, 16), sparkle(724, 168, 18));
+  // PERIODE 1: a small lime pill tucked under the ribbon's right end, over its edge but clear of its lettering
+  const period = svg('g', { transform: 'rotate(-3 572 272)', filter: 'url(#lr-sticker-shadow)' });
+  period.append(
+    svg('rect', { x: 452, y: 248, width: 240, height: 48, rx: 24, fill: 'url(#lr-lime)', stroke: '#FFFFFF', 'stroke-width': 6 }),
+    svg('text', { x: 572, y: 281, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 800, 'font-size': 25, fill: JADE_DEEP, textLength: 190, lengthAdjust: 'spacingAndGlyphs' }, 'PERIODE 1'),
+  );
+  root.appendChild(period);
+
+  root.append(sparkle(430, 30, 20), sparkle(468, 150, 11, '#D9FF70'), sparkle(24, 282, 16), sparkle(724, 168, 18));
   return root;
 }
