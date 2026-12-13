@@ -95,3 +95,5 @@ The supplied logos are tiny (24x23 and 18x23 px). At roughly 100 px they will lo
 
 - Update (smaller top): the top block is compact so the photo shows more. The title block ends by y 420 (title lines start at y 215, capped at 140 px of lines, sizes 28..140; `lineSize(n, count)` also caps the size by the height left for `count` lines), "Live" is 150 px, the REPORT sticker is 58 px, the 3D shapes fade out at y 420 (`TOP_ZONE`), and the top jade gradient fades out by about y 520. Supersedes the y 520 figures in the space-budget note.
 
+- Update (calendar tile): the date is now a calendar page instead of stacked numerals: a deep jade header with the month and year (lime type, Indonesian month abbreviation), a big day number, and the weekday in a pill, on an iridescent mint/cyan/lime face (the 3D shapes' colors). It is a sticker (white edge, one hard jade offset, two solid binding rings), plain paint with no blur, 190x250 at x 802, y 1580..1830, so it rises out of the bar. `dateParts` also returns `weekdayLong`, `month` and `year`. Only the logo pill still uses backdrop blur.
+

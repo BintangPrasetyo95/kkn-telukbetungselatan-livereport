@@ -250,7 +250,7 @@ test('frame: structure, constant texts and logos', async () => {
   const report = frameReport({ instagram: '@kkn_tbs_2027' });
   await render(report);
   assert.equal(await page.getAttribute('#story', 'data-layout'), 'frame');
-  for (const sel of ['.scrim', 'svg.decor', 'svg.hero-title', '.tag-lime', 'svg.brand', '.infos', '.bar', '.glass.datetile', '.glass.logos']) {
+  for (const sel of ['.scrim', 'svg.decor', 'svg.hero-title', '.tag-lime', 'svg.brand', '.infos', '.bar', '.datetile', '.glass.logos']) {
     assert.equal(await page.locator('#story ' + sel).count(), 1, sel);
   }
   assert.equal(await page.getAttribute('#story .decor', 'aria-hidden'), 'true');
@@ -368,14 +368,14 @@ test('frame: photo fills .bg (cover, EXIF-aware); no photo shows the placeholder
   assert.equal(css.orient, 'from-image');
 });
 
-test('frame: only the date tile and the logo pill blur the backdrop', async () => {
+test('frame: only the logo pill blurs the backdrop', async () => {
   await render(frameReport({ photoUrl: PIXEL }));
   const blur = await page.evaluate(() => {
     const f = (q) => { const cs = getComputedStyle(document.querySelector('#story ' + q)); return cs.backdropFilter || cs.webkitBackdropFilter || 'none'; };
     return { tile: f('.datetile'), logos: f('.logos'), bar: f('.bar'), tag: f('.tag-lime'), decor: f('.decor'), brand: f('.brand'), info: f('.info') };
   });
-  for (const k of ['tile', 'logos']) assert.match(blur[k], /blur/, k);
-  for (const k of ['bar', 'tag', 'decor', 'brand', 'info']) assert.ok(!/blur/.test(blur[k]), `${k} is plain paint so the PNG matches`);
+  assert.match(blur.logos, /blur/, 'logos');
+  for (const k of ['tile', 'bar', 'tag', 'decor', 'brand', 'info']) assert.ok(!/blur/.test(blur[k]), `${k} is plain paint so the PNG matches`);
 });
 
 test('frame: logos load into white round chips; a failed logo file hides its chip and keeps the photo', async () => {
@@ -653,7 +653,7 @@ async function exportFrame(kind) {
         const r = e.getBoundingClientRect();
         return { left: (r.left - story.left) * k, top: (r.top - story.top) * k, width: r.width * k, height: r.height * k, color: getComputedStyle(e).color };
       };
-      return { tile: box('.datetile'), logos: box('.logos'), bar: box('.bar'), handle: box('.bar-handle'), hero: box('.hero-title'), brand: box('.brand'), place: box('.info-place .info-text') };
+      return { head: box('.dt-head'), week: box('.dt-week'), tile: box('.datetile'), logos: box('.logos'), bar: box('.bar'), handle: box('.bar-handle'), hero: box('.hero-title'), brand: box('.brand'), place: box('.info-place .info-text') };
     });
     const { buf } = await exportViaButton(p, 40000);
     out = { buf, boxes };
@@ -703,17 +703,20 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
   });
 }
 
-test('frame export: the date tile blurs the photo behind it and the photo outside stays crisp', async () => {
+test('frame export: the date tile is painted as a holographic calendar, not see-through', async () => {
   const { buf, boxes } = await exportFrame('stripes');
   const t = boxes.tile;
-  // the tile's side margins hold no text; a crisp strip of the photo to the left of the logo pill is the reference
-  const [inside, outside] = await pngRects(buf, [
-    [Math.round(t.left + 6), Math.round(t.top + 80), 26, 140],
-    [300, 1000, 26, 200],
+  const inner = (b, m) => [Math.round(b.left + m), Math.round(b.top + m), Math.max(1, Math.round(b.width - 2 * m)), Math.max(1, Math.round(b.height - 2 * m))];
+  const [head, body, week] = await pngRects(buf, [
+    inner(boxes.head, 10),                                          // header band
+    [Math.round(t.left + 10), Math.round(t.top + 90), 14, 80],      // side of the page, beside the number
+    inner(boxes.week, 6),                                           // weekday pill
   ]);
-  const a = sharpness(inside).mean; const b = sharpness(outside).mean;
-  assert.ok(b > 6, `photo is crisp outside the glass: ${b.toFixed(2)}`);
-  assert.ok(a < b / 3, `date tile blurs what is behind it: inside ${a.toFixed(2)}, outside ${b.toFixed(2)}`);
+  const hm = medianRgb(head); const wm = medianRgb(week);
+  assert.ok(hm[0] < 40 && hm[1] < 120, `header is deep jade in the PNG: ${JSON.stringify(hm)}`);
+  assert.ok(wm[0] < 60 && wm[1] < 120, `weekday pill is deep jade in the PNG: ${JSON.stringify(wm)}`);
+  // the page is a flat iridescent paint: the striped photo behind it must not show through
+  assert.ok(sharpness(body).mean < 3, `page is not see-through: ${sharpness(body).mean.toFixed(2)}`);
 });
 
 test('editor: an unreadable photo is dropped with a message and the file input is cleared', async () => {

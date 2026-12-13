@@ -209,7 +209,7 @@ function buildInfoStickers(report) {
 function buildDateTile(date) {
   const parts = dateParts(date);
   if (!parts) return null;
-  const tile = el('div', 'glass datetile');
+  const tile = el('div', 'datetile');
   tile.appendChild(el('div', 'dt-head', `${parts.month} ${parts.year}`));
   tile.appendChild(el('div', 'dt-big', parts.dd));
   tile.appendChild(el('div', 'dt-week', parts.weekdayLong));
