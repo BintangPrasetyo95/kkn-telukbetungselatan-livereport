@@ -88,8 +88,14 @@ export function buildDecor(heroBottom = 560) {
   svg.append(
     defs(),
     dish,
+    // top: a ring cut by the top edge, a pearl, and a small ring tucked under the title's right end
+    ring(560, 14, 150, 76, 7, 36, 'lr-holo-b', 'lr-holo-c'),
+    node('ellipse', { cx: 792, cy: 62, rx: 40, ry: 44, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 }),
+    node('ellipse', { cx: 446, cy: 74, rx: 22, ry: 24, fill: 'url(#lr-pearl)', stroke: '#fff', 'stroke-opacity': 0.7, 'stroke-width': 2 }),
     // top right: a 3D bar coming in from the edge
     bar('860,110 1080,70 1080,210 910,262', '860,110 910,262 910,346 860,196', '860,110 1080,70'),
+    // right edge, just below the title: a ring cut by the edge
+    ring(1056, Math.min(heroBottom + 120, 900), 104, 150, 14, 42, 'lr-holo-a', 'lr-holo-c'),
     // left middle: a ring cut by the edge
     ring(30, 840, 118, 168, -16, 46),
     // bottom left: a diagonal bar
