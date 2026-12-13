@@ -138,7 +138,7 @@ function spiral(cx, cy, r, turns, w) {
  * @param {number} H height of that region
  */
 function topCluster(H) {
-  const y = (f) => Math.round(f * H);
+  const y = (f) => Math.round((1 - f) * H); // positions are mirrored top-to-bottom; the shapes themselves keep their lighting
   return [
     // long swooshes cross the block
     tube(`M-60 ${y(0.26)} C180 ${y(-0.1)} 340 ${y(0.62)} 580 ${y(0.24)} S920 ${y(0.34)} 1140 ${y(0.02)}`, 56),
