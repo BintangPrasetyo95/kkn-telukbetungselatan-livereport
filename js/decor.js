@@ -143,20 +143,23 @@ function topCluster(H) {
     // long swooshes cross the block
     tube(`M-60 ${y(0.26)} C180 ${y(-0.1)} 340 ${y(0.62)} 580 ${y(0.24)} S920 ${y(0.34)} 1140 ${y(0.02)}`, 56),
     tube(`M-40 ${y(0.98)} C240 ${y(0.64)} 600 ${y(1.16)} 1120 ${y(0.7)}`, 46, 'lr-holo-b'),
-    // coins and blobs
-    coin(330, y(0.05), 96, 36, 26, -6), coin(720, y(0.84), 104, 38, 28, 8),
-    blob(190, y(0.34), 64, -12), blob(790, y(0.3), 72, 20), blob(520, y(0.64), 66, 8), blob(1000, y(0.64), 60, -20),
-    // cubes
-    cube(86, y(0.1), 70, 8), cube(570, y(0.05), 58, -10), cube(978, y(0.46), 76, 12), cube(120, y(0.64), 64, -6), cube(380, y(0.46), 48, 14),
+    // big ones: a few large shapes bleeding off the edges
+    cube(40, y(0.12), 150, 8), cube(1010, y(0.5), 140, 12), blob(160, y(0.42), 112, -12), blob(900, y(0.28), 118, 20),
+    coin(380, y(0.02), 160, 58, 40, -6), coin(700, y(0.9), 150, 54, 38, 8),
+    star(870, y(0.07), 130, -8, 'lr-holo-b'), star(60, y(0.86), 110, 10),
+    // medium
+    cube(570, y(0.06), 58, -10), cube(150, y(0.7), 64, -6), blob(520, y(0.66), 62, 8), blob(1000, y(0.68), 58, -20),
+    star(300, y(0.17), 62, 8), star(940, y(0.9), 60, 0), star(1030, y(0.2), 48, -6),
     // spiral spring
     spiral(930, y(0.14), 96, 3, 20),
     // a couple of rings for continuity
-    ring(1050, y(0.32), 104, 144, 14, 40, 'lr-holo-a', 'lr-holo-c'), ring(20, y(0.5), 100, 140, -10, 38, 'lr-holo-b', 'lr-holo-c'),
-    // chrome stars
-    star(300, y(0.15), 66, 8), star(850, y(0.08), 84, -8, 'lr-holo-b'), star(46, y(0.34), 54, 12), star(940, y(0.86), 62, 0),
-    star(440, y(0.94), 54, 14, 'lr-holo-b'), star(1030, y(0.2), 46, -6),
-    // pearls
-    pearl(446, y(0.14), 22), pearl(690, y(0.44), 28), pearl(60, y(0.78), 36), pearl(980, y(0.56), 40), pearl(330, y(0.56), 22), pearl(1020, y(0.96), 26),
+    ring(1050, y(0.32), 104, 144, 14, 40, 'lr-holo-a', 'lr-holo-c'), ring(20, y(0.56), 100, 140, -10, 38, 'lr-holo-b', 'lr-holo-c'),
+    // small: confetti between the big ones
+    cube(380, y(0.46), 34, 14), cube(760, y(0.5), 28, -12), cube(250, y(0.1), 30, 20), cube(660, y(0.97), 30, 6),
+    star(450, y(0.93), 30, 14, 'lr-holo-b'), star(215, y(0.3), 24, 0), star(640, y(0.4), 22, 20), star(800, y(0.18), 26, -14),
+    star(480, y(0.3), 18, 0), star(990, y(0.97), 22, 10),
+    pearl(446, y(0.14), 18), pearl(690, y(0.44), 14), pearl(330, y(0.58), 16), pearl(980, y(0.6), 20), pearl(120, y(0.24), 14),
+    pearl(570, y(0.28), 10), pearl(860, y(0.6), 12), pearl(40, y(0.7), 16), pearl(780, y(0.98), 14), pearl(400, y(0.75), 10),
   ];
 }
 
