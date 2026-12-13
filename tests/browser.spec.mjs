@@ -65,7 +65,9 @@ function textBoxes(p) {
 /** Text is kept inside the Instagram safe zone. The frame's stickers and plates follow the reference artwork instead (top-left and bottom-right), so only x is limited there. */
 function safeOk(layout, b) {
   if (layout === 'frame' && /sticker|plate/.test(b.cls)) return b.left >= 40 && b.right <= 1040 && b.top >= 0 && b.bottom <= 1920;
-  return b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580;
+  // the frame's info sheet runs down to the window's bottom edge (y 1695); its text stays above 1670, Instagram's own 250 px bottom margin
+  const bottom = layout === 'frame' ? 1670 : 1580;
+  return b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= bottom;
 }
 
 for (const layout of ['photo', 'announcement', 'stats']) {
@@ -255,8 +257,7 @@ test('frame: structure, constant texts and logos', async () => {
   assert.equal(await page.locator('#story .sticker-report').textContent(), 'REPORT');
   assert.equal(await page.locator('#story .plate-1').textContent(), 'KKN TBS 2027');
   assert.equal(await page.locator('#story .plate-2').textContent(), report.location);
-  assert.equal(await page.locator('#story .glass.plate-1').count(), 1);
-  assert.equal(await page.locator('#story .glass.plate-2').count(), 1);
+  assert.equal(await page.locator('#story .glass.plate').count(), 0, 'the wordmark and the place are plain text on the band');
   assert.equal(await page.locator('#story .glass.logos').count(), 1);
   assert.equal(await page.locator('#story .glass.strip').count(), 1);
   assert.equal(await page.locator('#story .logos .logo').count(), 2);
@@ -290,17 +291,20 @@ test('frame: structure, constant texts and logos', async () => {
   assert.ok(live.left >= 40 && live.top >= 30 && live.bottom <= 190, `LIVE sticker ${JSON.stringify(live)}`);
   assert.ok(rep.left >= 40 && rep.top >= 150 && rep.bottom <= 320, `REPORT sticker ${JSON.stringify(rep)}`);
   assert.ok(pill.top >= 20 && pill.top <= 60 && Math.abs(pill.right - 1080) <= 1 && pill.left >= 780, `logo pill ${JSON.stringify(pill)}`);
-  for (const sel of ['.plate-1', '.plate-2']) {
-    const b = await boxOf(sel);
-    assert.ok(b.bottom <= 1900 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
-  }
   const p1 = await boxOf('.plate-1'); const p2 = await boxOf('.plate-2');
   const card = await boxOf('.strip');
-  assert.ok(Math.abs(p1.right - card.right) <= 1 && Math.abs(p2.right - card.right) <= 1, 'both plates end at the info card right edge (x=960)');
-  assert.ok(p1.top >= 1695 && p2.top >= p1.bottom && p2.bottom <= 1920, 'plates form a footer on the bottom band, clear of the window border');
+  // grid: the info sheet is flush with the window's sides and bottom; the wordmark and the place share the sheet's text edge
+  near(card.left, 100, 'sheet left'); near(card.right, 980, 'sheet right'); near(card.bottom, 1695, 'sheet bottom');
+  const textLeft = await page.evaluate(() => document.querySelector('#story .strip .title').getBoundingClientRect().left);
+  assert.ok(Math.abs(p1.left - textLeft) <= 1 && Math.abs(p2.left - textLeft) <= 1, `wordmark and place start at the sheet's text edge ${textLeft}: ${p1.left}, ${p2.left}`);
+  assert.ok(p1.top >= 1695 && p2.top >= p1.bottom && p2.bottom <= 1920, 'wordmark and place sit on the bottom band, clear of the window border');
+  const flat = await page.evaluate(() => ['.plate-1', '.plate-2'].map((s) => { const cs = getComputedStyle(document.querySelector('#story ' + s)); return [cs.backgroundColor, cs.borderTopWidth, cs.boxShadow]; }));
+  assert.deepEqual(flat, [['rgba(0, 0, 0, 0)', '0px', 'none'], ['rgba(0, 0, 0, 0)', '0px', 'none']], 'wordmark and place are type only, no boxes');
   const rot = await page.evaluate(() => ['.sticker-live', '.sticker-report'].map((s) => getComputedStyle(document.querySelector('#story ' + s)).transform));
   assert.ok(rot.every((t) => t && t !== 'none'), `stickers are tilted: ${rot}`);
-  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#story .sticker-live')).fontWeight), '900');
+  const sticker = await page.evaluate(() => { const cs = getComputedStyle(document.querySelector('#story .sticker-live')); return { weight: cs.fontWeight, family: cs.fontFamily }; });
+  assert.equal(sticker.weight, '800');
+  assert.match(sticker.family, /^"?Bricolage/, 'stickers use the display face');
 });
 
 test('frame: safe zone and no overlaps with worst-case content', async () => {
@@ -365,7 +369,7 @@ test('frame: photo fills .bg (cover, EXIF-aware); no photo shows the jade gradie
   assert.equal(css.orient, 'from-image');
 });
 
-test('frame: glass is keyed to the export frost selectors and the bands are tinted heavier than the strip', async () => {
+test('frame: every blurred element is keyed to the export frost selectors; the wordmark and place are type only', async () => {
   await render(frameReport({ photoUrl: PIXEL }));
   const info = await page.evaluate(() => {
     const alpha = (el) => {
@@ -376,8 +380,9 @@ test('frame: glass is keyed to the export frost selectors and the bands are tint
     const blur = (sel) => { const cs = getComputedStyle(document.querySelector('#story ' + sel)); return cs.backdropFilter || cs.webkitBackdropFilter; };
     return { band: alpha(document.querySelector('#story .band')), strip: alpha(document.querySelector('#story .strip')), bandBlur: blur('.band'), stripBlur: blur('.strip'), logosBlur: blur('.logos'), plate1Blur: blur('.plate-1'), plate2Blur: blur('.plate-2') };
   });
-  assert.ok(info.band > info.strip, `bands more opaque than strip: ${JSON.stringify(info)}`);
-  for (const k of ['bandBlur', 'stripBlur', 'logosBlur', 'plate1Blur', 'plate2Blur']) assert.match(info[k], /blur/, k);
+  for (const k of ['bandBlur', 'stripBlur', 'logosBlur']) assert.match(info[k], /blur/, k);
+  for (const k of ['plate1Blur', 'plate2Blur']) assert.ok(!/blur/.test(info[k] || ''), `${k} has no backdrop blur: it is text on the band`);
+  assert.ok(info.band > 0.5, `bands are tinted: ${JSON.stringify(info)}`);
 });
 
 test('frame: logos load into white round chips; a failed logo file hides its chip and keeps the photo', async () => {
@@ -712,11 +717,10 @@ async function saveOut(name, buf) {
 }
 
 for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-frame-bright.png']]) {
-  test(`frame export (${kind === 'photo' ? 'colorful' : kind} photo): no seams on plate 1 or the logo pill, no crisp photo at the edges`, async () => {
+  test(`frame export (${kind === 'photo' ? 'colorful' : kind} photo): no seam on the logo pill, no crisp photo at the edges`, async () => {
     const { buf, boxes } = await exportFrame(kind);
     await saveOut(file, buf);
     assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
-    const pl = boxes.plate1;
     const pill = boxes.logos;
     const [pillSeam, top, topRef, edge, edgeRef] = await pngRects(buf, [
       [940, pill.top + pill.height - 9, 80, 5], // pill bottom padding across the window's right edge (x=980); no chip here

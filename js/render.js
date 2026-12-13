@@ -183,7 +183,7 @@ function buildStrip(report) {
   return strip;
 }
 
-/** Photo window inside four frosted bands, stickers, logos and two plates. */
+/** Photo window inside four frosted bands, stickers, logos, an info sheet and a type-only wordmark. */
 function renderFrame(root, report) {
   for (const side of ['top', 'bottom', 'left', 'right']) root.appendChild(el('div', `glass band band-${side}`));
   root.appendChild(el('div', 'window'));
@@ -196,9 +196,9 @@ function renderFrame(root, report) {
   root.appendChild(el('div', 'sticker sticker-report', 'REPORT'));
   root.appendChild(buildLogos());
 
-  root.appendChild(el('div', 'glass plate plate-1', TAG_TEXT));
+  root.appendChild(el('div', 'plate plate-1', TAG_TEXT));
   const location = clean(report.location);
-  if (location) root.appendChild(el('div', 'glass plate plate-2', location));
+  if (location) root.appendChild(el('div', 'plate plate-2', location));
 }
 
 /**

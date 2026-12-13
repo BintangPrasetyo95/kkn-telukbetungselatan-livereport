@@ -2,6 +2,14 @@
    scaled as a whole by the editor, never reflowed. */
 
 @font-face {
+  font-family: "Bricolage";
+  src: url("../fonts/bricolage-latin.woff2") format("woff2");
+  font-weight: 200 800;
+  font-stretch: 75% 100%;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
   font-family: "Inter";
   src: url("../fonts/inter-var.woff2") format("woff2");
   font-weight: 100 900;
@@ -10,6 +18,7 @@
 }
 
 :root {
+  --display: "Bricolage", "Inter", system-ui, sans-serif;
   --jade-deep: #0B3D33;
   --jade-mid: #14806A;
   --jade-bright: #2FD6A4;
@@ -376,21 +385,23 @@
   pointer-events: none;
 }
 
-/* stickers: LIVE light, REPORT deep jade */
+/* stickers: LIVE light, REPORT deep jade. Condensed heavy display type: the one loud thing on the canvas. */
 #story .sticker {
   position: absolute;
   white-space: nowrap;
-  font-weight: 900;
+  font-family: var(--display);
+  font-weight: 800;
+  font-stretch: 78%;
   line-height: 1;
   text-shadow: none;
   border-radius: 10px;
 }
 #story .sticker-live {
-  left: 66px;
+  left: 84px;
   top: 44px;
-  padding: 20px 40px 22px;
-  font-size: 80px;
-  letter-spacing: .06em;
+  padding: 14px 40px 20px;
+  font-size: 104px;
+  letter-spacing: .02em;
   color: var(--jade-deep);
   background: linear-gradient(135deg, rgba(255, 255, 255, .93) 0%, rgba(200, 247, 230, .8) 100%);
   border: 1px solid rgba(255, 255, 255, .75);
@@ -398,11 +409,11 @@
   transform: rotate(-3deg);
 }
 #story .sticker-report {
-  left: 60px;
-  top: 166px;
-  padding: 15px 36px 17px;
-  font-size: 58px;
-  letter-spacing: .1em;
+  left: 84px;
+  top: 172px;
+  padding: 12px 36px 17px;
+  font-size: 70px;
+  letter-spacing: .08em;
   color: #fff;
   background: linear-gradient(135deg, rgba(11, 61, 51, .9) 0%, rgba(20, 128, 106, .82) 100%);
   border: 1px solid rgba(255, 255, 255, .34);
@@ -450,43 +461,63 @@
 }
 #story .logo[hidden], #story[data-layout="frame"] .logos[hidden] { display: none; }
 
-/* info card inside the window bottom: true jade glass (not grey), a divider under the header row */
+/* Info sheet: rises from the bottom of the window like a sheet. Its sides and bottom are the window's
+   edges (x 100 and 980, y 1695), so it sits on the frame's grid instead of floating. Jade glass, top
+   corners only rounded. Text bottom stays above y 1670 (Instagram's own 250 px bottom margin). */
 #story[data-layout="frame"] .strip {
   position: absolute;
-  left: 120px;
-  width: 840px;
-  bottom: 340px;           /* y = 1580: the bottom of the safe zone, clear of plate 1 which starts at 1644 */
-  max-height: 600px;
-  padding: 30px 44px 34px;
-  gap: 18px;
-  border-radius: 44px;
+  left: 100px;
+  width: 880px;
+  bottom: 225px;
+  max-height: 640px;
+  padding: 40px 48px 44px;
+  gap: 20px;
+  border: 0;
+  border-top: 1px solid rgba(255, 255, 255, .36);
+  border-radius: 56px 56px 0 0;
   background:
     linear-gradient(160deg, rgba(47, 214, 164, .12) 0%, rgba(47, 214, 164, 0) 50%),
     linear-gradient(180deg, rgba(9, 78, 64, .9) 0%, rgba(7, 50, 42, .92) 100%);
-  border: 1px solid rgba(255, 255, 255, .3);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, .4),
-    0 26px 60px rgba(var(--ink-shadow), .4);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .34);
   -webkit-backdrop-filter: blur(30px) saturate(130%);
   backdrop-filter: blur(30px) saturate(130%);
 }
-#story[data-layout="frame"] .strip .eyebrow {
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, .2);
+#story[data-layout="frame"] .strip .eyebrow { align-items: center; }
+#story[data-layout="frame"] .strip .program {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-family: var(--display);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
-#story[data-layout="frame"] .strip .program { font-size: 26px; }
-#story[data-layout="frame"] .strip .date { font-size: 24px; }
+/* the live dot: this card is a live report */
+#story[data-layout="frame"] .strip .program::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--jade-bright, #2FD6A4);
+  box-shadow: 0 0 0 6px rgba(47, 214, 164, .25);
+}
+#story[data-layout="frame"] .strip .date { font-size: 26px; font-weight: 500; letter-spacing: 0; }
 #story[data-layout="frame"] .title {
-  font-size: 56px;
-  line-height: 1.12;
-  letter-spacing: -.02em;
+  font-family: var(--display);
+  font-size: 68px;
+  line-height: 1.08;
+  font-weight: 760;
+  font-stretch: 90%;
+  letter-spacing: 0;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 #story[data-layout="frame"] .caption {
-  font-size: 30px;
-  line-height: 1.38;
-  color: rgba(255, 255, 255, .92);
+  font-size: 31px;
+  line-height: 1.4;
+  color: rgba(255, 255, 255, .9);
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
@@ -496,56 +527,35 @@
 }
 #story[data-layout="frame"] .chip .icon { width: 28px; height: 28px; }
 
-/* plates: a footer on the bottom band, both right-aligned to the info card's right edge (x=960), plate 1
-   (strong jade glass) over plate 2 (light mint glass). Nothing overlaps the window border. They sit below
-   Instagram's bottom safe zone on purpose (a footer); only the info card is kept inside it. */
+/* Bottom band: the wordmark and the place, set as type on the glass and left-aligned to the text edge of
+   the info sheet (x 148). No boxes. */
 #story[data-layout="frame"] .plate {
   position: absolute;
-  right: 60px;
+  left: 148px;
   width: auto;
-  max-height: none;
   display: block;
-  padding: 0 44px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-radius: 12px;
 }
 #story[data-layout="frame"] .plate-1 {
-  top: 1722px;
-  right: 120px;
-  height: 100px;
-  max-width: 840px;
-  line-height: 98px;
-  font-size: 58px;
+  top: 1738px;
+  max-width: 784px;
+  font-family: var(--display);
+  font-size: 80px;
+  line-height: 84px;
   font-weight: 800;
-  letter-spacing: .03em;
-  background:
-    linear-gradient(145deg, rgba(47, 214, 164, .3) 0%, rgba(255, 255, 255, .06) 100%),
-    rgba(11, 61, 51, .74);
-  border: 1px solid rgba(255, 255, 255, .34);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .4), 0 18px 40px rgba(var(--ink-shadow), .34);
-  -webkit-backdrop-filter: blur(30px) saturate(170%);
-  backdrop-filter: blur(30px) saturate(170%);
+  font-stretch: 82%;
+  letter-spacing: .01em;
+  color: #fff;
 }
 #story[data-layout="frame"] .plate-2 {
-  top: 1826px;
-  right: 120px;
-  height: 70px;
-  max-width: 840px;
-  line-height: 68px;
-  font-size: 36px;
-  font-weight: 700;
-  letter-spacing: .05em;
-  color: var(--jade-deep);
-  text-shadow: none;
-  background:
-    linear-gradient(145deg, rgba(255, 255, 255, .6) 0%, rgba(200, 247, 230, .46) 100%),
-    rgba(200, 247, 230, .2);
-  border: 1px solid rgba(255, 255, 255, .6);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .8), 0 14px 32px rgba(var(--ink-shadow), .28);
-  -webkit-backdrop-filter: blur(26px) saturate(170%);
-  backdrop-filter: blur(26px) saturate(170%);
+  top: 1832px;
+  max-width: 784px;
+  font-size: 34px;
+  line-height: 44px;
+  font-weight: 500;
+  color: var(--mint);
 }
 
 /* ---------- export copy ----------
