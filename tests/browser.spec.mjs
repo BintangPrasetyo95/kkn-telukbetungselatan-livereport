@@ -284,7 +284,7 @@ test('frame: structure, constant texts and logos', async () => {
   assert.equal(await page.locator('#story .bar').evaluate((e) => e.textContent.includes('Ikuti')), false);
 
   // date tile from the structured date (13 Dec 2026 is a Sunday)
-  assert.deepEqual(await page.locator('#story .datetile > div').allTextContents(), ['MIN', '13', '12', '26']);
+  assert.deepEqual(await page.locator('#story .datetile > div').allTextContents(), ['DES 2026', '13', 'MINGGU']);
 
   const near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg}: ${a} vs ${b}`);
   const bar = await boxOf('.bar'); const tile = await boxOf('.datetile'); const pill = await boxOf('.logos');
@@ -295,7 +295,7 @@ test('frame: structure, constant texts and logos', async () => {
   assert.ok(brand.right < tile.left + 40 && brand.bottom <= bar.top + 4, `brand stickers sit left of the date tile, above the bar ${JSON.stringify(brand)}`);
   const hero = await boxOf('.hero-title');
   assert.ok(hero.bottom <= 420, `hero ends by y 420 so the photo keeps the space: ${hero.bottom}`);
-  const display = await page.evaluate(() => ['.bar-handle', '.dt-num', '.tag-lime', '.info'].map((q) => getComputedStyle(document.querySelector('#story ' + q)).fontFamily));
+  const display = await page.evaluate(() => ['.bar-handle', '.dt-big', '.tag-lime', '.info'].map((q) => getComputedStyle(document.querySelector('#story ' + q)).fontFamily));
   for (const f of display) assert.match(f, /^"?(Bricolage|Unbounded|Inter)/, 'display faces');
 });
 
@@ -708,7 +708,7 @@ test('frame export: the date tile blurs the photo behind it and the photo outsid
   const t = boxes.tile;
   // the tile's side margins hold no text; a crisp strip of the photo to the left of the logo pill is the reference
   const [inside, outside] = await pngRects(buf, [
-    [Math.round(t.left + 6), Math.round(t.top + 60), 26, 200],
+    [Math.round(t.left + 6), Math.round(t.top + 80), 26, 140],
     [300, 1000, 26, 200],
   ]);
   const a = sharpness(inside).mean; const b = sharpness(outside).mean;

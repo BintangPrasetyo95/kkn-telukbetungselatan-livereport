@@ -18,6 +18,8 @@ export function formatDateID(d) {
 }
 
 const WEEKDAYS_ID = ['MIN', 'SEN', 'SEL', 'RAB', 'KAM', 'JUM', 'SAB'];
+const WEEKDAYS_LONG_ID = ['MINGGU', 'SENIN', 'SELASA', 'RABU', 'KAMIS', 'JUMAT', 'SABTU'];
+const MONTHS_SHORT_ID = ['JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGU', 'SEP', 'OKT', 'NOV', 'DES'];
 
 /** @param {Date} d @returns {string} local date as YYYY-MM-DD (what <input type=date> uses) */
 export function toISODate(d) {
@@ -26,9 +28,9 @@ export function toISODate(d) {
 }
 
 /**
- * Parts for the frame layout's date tile.
+ * Parts for the frame layout's calendar tile.
  * @param {string} iso YYYY-MM-DD
- * @returns {{weekday: string, dd: string, mm: string, yy: string}|null} null when iso is not a real date
+ * @returns {{weekday: string, weekdayLong: string, month: string, year: string, dd: string, mm: string, yy: string}|null} null when iso is not a real date
  */
 export function dateParts(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(typeof iso === 'string' ? iso.trim() : '');
@@ -36,7 +38,7 @@ export function dateParts(iso) {
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const date = new Date(y, mo - 1, d);
   if (date.getFullYear() !== y || date.getMonth() !== mo - 1 || date.getDate() !== d) return null;
-  return { weekday: WEEKDAYS_ID[date.getDay()], dd: m[3], mm: m[2], yy: m[1].slice(2) };
+  return { weekday: WEEKDAYS_ID[date.getDay()], weekdayLong: WEEKDAYS_LONG_ID[date.getDay()], month: MONTHS_SHORT_ID[mo - 1], year: m[1], dd: m[3], mm: m[2], yy: m[1].slice(2) };
 }
 
 /** @param {Date} now @returns {Report} */

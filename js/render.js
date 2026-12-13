@@ -205,13 +205,14 @@ function buildInfoStickers(report) {
   return wrap.hasChildNodes() ? wrap : null;
 }
 
-/** Tall frosted tile: weekday, then day, month and year as stacked numerals. Null without a valid date. */
+/** Calendar page: month and year on a jade header, the day number big, the weekday under it. Null without a valid date. */
 function buildDateTile(date) {
   const parts = dateParts(date);
   if (!parts) return null;
   const tile = el('div', 'glass datetile');
-  tile.appendChild(el('div', 'dt-day', parts.weekday));
-  for (const k of ['dd', 'mm', 'yy']) tile.appendChild(el('div', 'dt-num', parts[k]));
+  tile.appendChild(el('div', 'dt-head', `${parts.month} ${parts.year}`));
+  tile.appendChild(el('div', 'dt-big', parts.dd));
+  tile.appendChild(el('div', 'dt-week', parts.weekdayLong));
   return tile;
 }
 
