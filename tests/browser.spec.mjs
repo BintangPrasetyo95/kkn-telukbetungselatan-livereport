@@ -315,8 +315,8 @@ test('frame: text stays on the canvas and nothing overlaps, with worst-case cont
     assert.ok(items.infos.top >= items.hero.bottom, `detail stickers stay below the hero: ${items.infos.top} vs ${items.hero.bottom}`);
     assert.ok(items.hero.bottom <= 520, `hero bottom ${items.hero.bottom}`);
     // the photo's middle zone stays clear: top block ends by 520, bottom block starts after 1300 (two compact chip rows at most)
-    assert.ok(items.infos.top >= 1300 && items.infos.bottom - items.infos.top < 140, `chips are at most two rows below y 1300: ${JSON.stringify(items.infos)}`);
-    assert.ok(items.brand.top >= 1340, `brand stickers start below y 1340: ${items.brand.top}`);
+    assert.ok(items.infos.top >= 1240 && items.infos.bottom - items.infos.top < 140, `chips are at most two rows below y 1240: ${JSON.stringify(items.infos)}`);
+    assert.ok(items.brand.top >= 1380 && items.brand.bottom <= items.bar.top - 40, `brand stickers sit above the bar with a gap: ${JSON.stringify(items.brand)}`);
   }
 });
 

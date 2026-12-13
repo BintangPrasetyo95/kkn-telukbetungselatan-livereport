@@ -418,11 +418,11 @@
 
 /* KKN Teluk Betung Selatan 2027: a pile of die-cut stickers (js/brand.js), with the report's details as
    sticker chips above it. Left side only; the date tile and the logos own the right. No glass here. */
-#story .brand { position: absolute; left: 36px; top: 1450px; overflow: visible; }
+#story .brand { position: absolute; left: 36px; top: 1390px; overflow: visible; }  /* y 1390..1666, a gap above the bar at 1730 */
 #story .infos {
   position: absolute;
   left: 44px;
-  bottom: 480px;           /* at most two compact rows, ending at y 1440 just above the brand stickers; the photo keeps y 520..1320 */
+  bottom: 540px;           /* at most two compact rows, ending at y 1380 just above the brand stickers; the photo keeps y 520..1250 */
   width: 742px;            /* stops short of the logo pill and date tile */
   display: flex;
   flex-wrap: wrap;
