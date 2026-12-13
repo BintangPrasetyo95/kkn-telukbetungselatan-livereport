@@ -5,6 +5,8 @@ import { renderStory, logosSettled } from './render.js';
 const STORY_W = 1080;
 const STORY_H = 1920;
 const STAT_ROWS = 4;
+/** Frame export: how far a frost layer's photo extends past the canvas (more than 3 sigma of the biggest blur). */
+const FROST_PAD = 120;
 
 /**
  * Reads the form into a Report. Free text is passed through as typed; renderStory and
@@ -67,10 +69,14 @@ const isWebKit = () => /iP(hone|ad|od)/.test(navigator.userAgent)
 /**
  * Photo scaled and cropped to the 1080x1920 canvas (same crop as object-fit: cover).
  * A 12MP phone photo would otherwise be decoded and embedded several times in the export.
+ * With `pad` > 0 a second image is made as well: the same canvas with `pad` px of its own edge
+ * pixels repeated on every side, so a blurred copy has real pixels (not transparent ones) to sample
+ * at the canvas edge.
  * @param {HTMLImageElement} img
- * @returns {Promise<string|null>} object URL of a JPEG, or null if it could not be drawn
+ * @param {number} [pad]
+ * @returns {Promise<{url: string, padUrl: string|null}|null>} object URLs of JPEGs, or null if it could not be drawn
  */
-async function coverPhoto(img) {
+async function coverPhoto(img, pad = 0) {
   try {
     await img.decode();
     const canvas = document.createElement('canvas');
@@ -82,8 +88,29 @@ async function coverPhoto(img) {
     const h = img.naturalHeight * scale;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, (STORY_W - w) / 2, (STORY_H - h) / 2, w, h);
-    const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.95));
-    return blob ? URL.createObjectURL(blob) : null;
+    const toUrl = async (c) => {
+      const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.95));
+      return blob ? URL.createObjectURL(blob) : null;
+    };
+    const url = await toUrl(canvas);
+    if (!url) return null;
+    let padUrl = null;
+    if (pad > 0) {
+      const big = document.createElement('canvas');
+      big.width = STORY_W + 2 * pad;
+      big.height = STORY_H + 2 * pad;
+      const g = big.getContext('2d');
+      g.drawImage(canvas, pad, pad);
+      g.drawImage(canvas, 0, 0, STORY_W, 1, pad, 0, STORY_W, pad);
+      g.drawImage(canvas, 0, STORY_H - 1, STORY_W, 1, pad, pad + STORY_H, STORY_W, pad);
+      g.drawImage(canvas, 0, 0, 1, STORY_H, 0, pad, pad, STORY_H);
+      g.drawImage(canvas, STORY_W - 1, 0, 1, STORY_H, pad + STORY_W, pad, pad, STORY_H);
+      for (const [sx, sy, dx, dy] of [[0, 0, 0, 0], [STORY_W - 1, 0, pad + STORY_W, 0], [0, STORY_H - 1, 0, pad + STORY_H], [STORY_W - 1, STORY_H - 1, pad + STORY_W, pad + STORY_H]]) {
+        g.drawImage(canvas, sx, sy, 1, 1, dx, dy, pad, pad);
+      }
+      padUrl = await toUrl(big);
+    }
+    return { url, padUrl };
   } catch {
     return null;
   }
@@ -158,17 +185,27 @@ async function buildExportCopy(story, track) {
   bakeLineClamps(node);
 
   const bg = node.querySelector('.bg');
+  const frame = node.dataset.layout === 'frame';
+  let padUrl = null;
   if (liveImg && bg) {
-    const url = await coverPhoto(liveImg);
-    if (url) {
-      track.urls.push(url);
-      /** @type {HTMLImageElement} */ (bg.querySelector('img')).src = url;
+    const photo = await coverPhoto(liveImg, frame ? FROST_PAD : 0);
+    if (photo) {
+      track.urls.push(photo.url);
+      if (photo.padUrl) track.urls.push(photo.padUrl);
+      padUrl = photo.padUrl;
+      /** @type {HTMLImageElement} */ (bg.querySelector('img')).src = photo.url;
     }
   }
 
   const nodeBox = node.getBoundingClientRect();
+  const glasses = [...node.querySelectorAll(sel)];
+  // Frame: the glass elements sit on top of each other (bands, pill, plates), and the preview's
+  // backdrop-filter sees everything painted before them. Snapshot the boxes and clones' sources now,
+  // before any frost layer is inserted.
+  const earlier = frame ? [...node.children].filter((c) => c !== bg) : [];
+  const earlierBoxes = new Map(earlier.map((c) => [c, c.getBoundingClientRect()]));
   const frosts = [];
-  [...node.querySelectorAll(sel)].forEach((glass, i) => {
+  glasses.forEach((glass, i) => {
     const { blur, radius } = glassStyles[i] || {};
     if (!bg || !blur || blur === 'none') return;
     const box = glass.getBoundingClientRect();
@@ -176,14 +213,43 @@ async function buildExportCopy(story, track) {
     frost.className = 'frost';
     frost.style.cssText = `left:${box.left - nodeBox.left}px;top:${box.top - nodeBox.top}px;`
       + `width:${box.width}px;height:${box.height}px;border-radius:${radius};`;
-    const layer = /** @type {HTMLElement} */ (bg.cloneNode(true));
-    layer.style.cssText = `position:absolute;inset:auto;left:${nodeBox.left - box.left}px;top:${nodeBox.top - box.top}px;`
+    const place = `position:absolute;inset:auto;left:${nodeBox.left - box.left}px;top:${nodeBox.top - box.top}px;`
       + `width:${STORY_W}px;height:${STORY_H}px;filter:${blur};`;
+    if (!frame) {
+      const layer = /** @type {HTMLElement} */ (bg.cloneNode(true));
+      layer.style.cssText = place;
+      frost.appendChild(layer);
+      frosts.push({ frost, before: null });
+      return;
+    }
+    const layer = document.createElement('div');
+    layer.style.cssText = `${place}overflow:visible;`;
+    if (padUrl) {
+      // the photo plus repeated edge pixels, so the blur has no transparent edge to fade into
+      const big = document.createElement('img');
+      big.alt = '';
+      big.src = padUrl;
+      big.style.cssText = `position:absolute;left:${-FROST_PAD}px;top:${-FROST_PAD}px;`
+        + `width:${STORY_W + 2 * FROST_PAD}px;height:${STORY_H + 2 * FROST_PAD}px;max-width:none;object-fit:fill;`;
+      layer.appendChild(big);
+    } else {
+      layer.appendChild(bg.cloneNode(true));
+    }
+    // everything painted before this element that its blur can reach
+    const at = earlier.indexOf(glass);
+    for (const c of earlier.slice(0, at < 0 ? 0 : at)) {
+      const r = earlierBoxes.get(c);
+      if (r.right < box.left - FROST_PAD || r.left > box.right + FROST_PAD
+        || r.bottom < box.top - FROST_PAD || r.top > box.bottom + FROST_PAD) continue;
+      layer.appendChild(c.cloneNode(true));
+    }
     frost.appendChild(layer);
-    frosts.push(frost);
+    frosts.push({ frost, before: glass });
   });
-  // behind .top and .stage, above .bg
-  if (bg) for (const frost of frosts) bg.after(frost);
+  for (const { frost, before } of frosts) {
+    if (before) before.before(frost); // directly under its glass element
+    else bg.after(frost); // behind .top and .stage, above .bg
+  }
 
   await Promise.all([...host.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
   return node;

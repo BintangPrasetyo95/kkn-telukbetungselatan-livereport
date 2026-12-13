@@ -346,7 +346,7 @@
   border-radius: 0;
   background:
     linear-gradient(160deg, rgba(255, 255, 255, .16) 0%, rgba(255, 255, 255, .05) 100%),
-    rgba(11, 61, 51, .7);
+    rgba(11, 61, 51, .8);
   box-shadow: none;
   -webkit-backdrop-filter: blur(34px) saturate(125%);
   backdrop-filter: blur(34px) saturate(125%);
@@ -461,10 +461,10 @@
   gap: 14px;
   border-radius: 36px;
   background:
-    linear-gradient(145deg, rgba(255, 255, 255, .2) 0%, rgba(255, 255, 255, .08) 100%),
-    rgba(11, 61, 51, .34);
-  -webkit-backdrop-filter: blur(30px) saturate(170%);
-  backdrop-filter: blur(30px) saturate(170%);
+    linear-gradient(145deg, rgba(255, 255, 255, .1) 0%, rgba(255, 255, 255, .02) 100%),
+    rgba(11, 61, 51, .72);
+  -webkit-backdrop-filter: blur(30px) saturate(150%);
+  backdrop-filter: blur(30px) saturate(150%);
 }
 #story[data-layout="frame"] .strip .program { font-size: 26px; }
 #story[data-layout="frame"] .strip .date { font-size: 24px; }

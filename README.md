@@ -61,7 +61,7 @@ All text stays inside Instagram's safe zone: y between 250 and 1580, x between 6
 ## Add a new layout
 
 1. **`js/model.js`**: add the name to the `Layout` typedef.
-2. **`js/render.js`**: add it to the allow-list at the top of `renderStory` (`['photo', 'announcement', 'stats']`). If the layout needs different content, add a branch next to the `if (layout === 'stats')` block. `renderStory` sets `data-layout` on `#story`.
+2. **`js/render.js`**: add it to the `LAYOUTS` allow-list at the top of the file (it currently holds `frame`, `photo`, `announcement` and `stats`; unknown names fall back to `frame`). If the layout needs different content, add a branch next to the `if (layout === 'stats')` block. `renderStory` sets `data-layout` on `#story`.
 3. **`css/story.css`**: add a block scoped by `#story[data-layout="your-name"]`, for example overriding `.glass`, `.title` and `.stage` alignment. Keep everything inside the safe zone (the `.stage` box already is).
 4. **`index.html`**: add an `<option value="your-name">` to the `#layout` select.
 5. **`tests/browser.spec.mjs`**: add the name to the layout lists in the safe-zone tests.

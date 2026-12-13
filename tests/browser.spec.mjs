@@ -619,6 +619,162 @@ test('editor: an image error outside the photo never clears the user photo', asy
   });
 });
 
+// ---------- frame export vs preview (seams, edges, contrast) ----------
+
+/** Raw RGBA of several rectangles of a PNG: [{w, h, data: number[]}] in the order given. */
+async function pngRects(buf, rects) {
+  return page.evaluate(async ({ b64, rects }) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d');
+    g.drawImage(bmp, 0, 0);
+    return rects.map(([x, y, w, h]) => ({ w, h, data: Array.from(g.getImageData(Math.round(x), Math.round(y), w, h).data) }));
+  }, { b64: buf.toString('base64'), rects });
+}
+
+const luma = (d, i) => 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+const meanLuma = ({ data }) => { let s = 0; for (let i = 0; i < data.length; i += 4) s += luma(data, i); return s / (data.length / 4); };
+const medianRgb = ({ data }) => [0, 1, 2].map((c) => {
+  const v = []; for (let i = c; i < data.length; i += 4) v.push(data[i]);
+  return v.sort((a, b) => a - b)[v.length >> 1];
+});
+/** Mean and max absolute luma difference between neighbouring pixels (both directions). */
+function sharpness({ w, h, data }) {
+  let sum = 0; let n = 0; let max = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      for (const j of [x + 1 < w ? i + 4 : -1, y + 1 < h ? i + w * 4 : -1]) {
+        if (j < 0) continue;
+        const d = Math.abs(luma(data, i) - luma(data, j)); sum += d; n++; if (d > max) max = d;
+      }
+    }
+  }
+  return { mean: sum / n, max };
+}
+const channel = (v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+const relLum = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+const contrast = (a, b) => { const [hi, lo] = [relLum(a), relLum(b)].sort((x, y) => y - x); return (hi + 0.05) / (lo + 0.05); };
+/** "rgb(r, g, b)" or "rgba(r, g, b, a)" over a backdrop -> [r, g, b] */
+function cssOver(color, back) {
+  const m = color.match(/[\d.]+/g).map(Number);
+  const a = m.length > 3 ? m[3] : 1;
+  return [0, 1, 2].map((i) => m[i] * a + back[i] * (1 - a));
+}
+
+/** Exports the editor's frame layout over a photo kind ('bright', 'photo' or null) and reports where things sit. */
+async function exportFrame(kind) {
+  const jpeg = kind ? await makeJpeg(1080, 1920, kind) : null;
+  let out;
+  await withEditor({}, async (p) => {
+    if (jpeg) {
+      await p.setInputFiles('[name=photo]', { name: 'f.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+      await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    }
+    await p.fill('[name=location]', 'Balai Desa Kota Karang');
+    await p.fill('[name=time]', '09.30 WIB');
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 2
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    const boxes = await p.evaluate(() => {
+      const story = document.getElementById('story').getBoundingClientRect();
+      const k = 1080 / story.width;
+      const box = (sel) => {
+        const e = document.querySelector('#story ' + sel);
+        const r = e.getBoundingClientRect();
+        return { left: (r.left - story.left) * k, top: (r.top - story.top) * k, width: r.width * k, height: r.height * k, color: getComputedStyle(e).color };
+      };
+      return { plate1: box('.plate-1'), logos: box('.logos'), strip: box('.strip'), title: box('.strip .title'), caption: box('.strip .caption'), program: box('.strip .program') };
+    });
+    const { buf } = await exportViaButton(p, 40000);
+    out = { buf, boxes };
+  });
+  return out;
+}
+
+const OUT_DIR = new URL('./out/', import.meta.url);
+async function saveOut(name, buf) {
+  const fs = await import('node:fs/promises');
+  await fs.mkdir(OUT_DIR, { recursive: true });
+  await fs.writeFile(new URL(name, OUT_DIR), buf);
+}
+
+for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-frame-bright.png']]) {
+  test(`frame export (${kind === 'photo' ? 'colorful' : kind} photo): no seams on plate 1 or the logo pill, no crisp photo at the edges`, async () => {
+    const { buf, boxes } = await exportFrame(kind);
+    await saveOut(file, buf);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    const pl = boxes.plate1;
+    const pill = boxes.logos;
+    const [above, below, left, right, top, topRef, edge, edgeRef, pillTop] = await pngRects(buf, [
+      [pl.left + 8, 1388, 28, 8],          // plate 1, just above y=1400 (over the window)
+      [pl.left + 8, 1404, 28, 8],          // just below (over the bottom band)
+      [pill.left + pill.width - 42, pill.top + 16, 10, 6], // pill, left of x=990 (no chip here)
+      [pill.left + pill.width - 28, pill.top + 16, 10, 6], // pill, right of x=990
+      [450, 10, 170, 50],                   // top band, outermost rows
+      [450, 120, 170, 80],                  // top band, well inside
+      [4, 920, 26, 380],                    // left band, outermost columns
+      [58, 920, 26, 380],                   // left band, inner columns
+      [pill.left + 70, pill.top + 4, 105, 8], // pill top edge, where the decor swirls cross it
+    ]);
+    const problems = [];
+    const check = (ok, msg) => { if (!ok) problems.push(msg); };
+    const seam = Math.abs(meanLuma(above) - meanLuma(below));
+    check(seam < 8, `plate 1 seam at y=1400: step ${seam.toFixed(1)}`);
+    const pillStep = Math.abs(meanLuma(left) - meanLuma(right));
+    check(pillStep < 10, `logo pill seam at x=990: step ${pillStep.toFixed(1)}`);
+    const decor = sharpness(pillTop);
+    check(decor.max < 8, `decor swirls crisp inside the pill: max step ${decor.max.toFixed(1)}`);
+    for (const [a, b, name] of [[top, topRef, 'top band'], [edge, edgeRef, 'left band']]) {
+      const sa = sharpness(a).mean; const sb = sharpness(b).mean;
+      check(sa <= sb * 1.5 + 0.4, `${name}: crisp photo near the canvas edge (edge ${sa.toFixed(2)}, inner ${sb.toFixed(2)})`);
+    }
+    assert.deepEqual(problems, []);
+  });
+}
+
+test('frame export: a high-contrast photo does not show through crisp at the canvas edges', async () => {
+  const { buf } = await exportFrame('stripes');
+  const [top, topRef, bottom, bottomRef, left, leftRef, right, rightRef] = await pngRects(buf, [
+    [450, 10, 170, 50], [450, 120, 170, 80],       // top band: outermost rows vs inside
+    [520, 1865, 120, 50], [520, 1740, 120, 50],        // bottom band, clear of the sound-wave bars
+    [4, 920, 26, 380], [58, 920, 26, 380],          // left band: outermost columns vs inner
+    [1050, 920, 26, 380], [996, 920, 26, 380],      // right band
+  ]);
+  const problems = [];
+  for (const [a, b, name] of [[top, topRef, 'top'], [bottom, bottomRef, 'bottom'], [left, leftRef, 'left'], [right, rightRef, 'right']]) {
+    const sa = sharpness(a).mean; const sb = sharpness(b).mean;
+    if (!(sa <= sb * 1.5 + 0.4)) problems.push(`${name} band: crisp photo near the edge (edge ${sa.toFixed(2)}, inner ${sb.toFixed(2)})`);
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('frame export: strip text is readable (>= 4.5:1) over a near-white photo; no-photo export saved', async () => {
+  const { buf, boxes } = await exportFrame('bright');
+  const rects = ['title', 'caption', 'program'].map((k) => [boxes[k].left, boxes[k].top, Math.round(boxes[k].width), Math.round(boxes[k].height)]);
+  const regions = await pngRects(buf, rects);
+  const report = {};
+  ['title', 'caption', 'program'].forEach((k, i) => {
+    const bg = medianRgb(regions[i]); // text covers a minority of the box, so the median is the strip background
+    report[k] = { bg, ratio: contrast(cssOver(boxes[k].color, bg), bg) };
+    assert.ok(report[k].ratio >= 4.5, `${k} contrast ${report[k].ratio.toFixed(2)}:1 on ${JSON.stringify(bg)}`);
+  });
+  const none = await exportFrame(null);
+  await saveOut('export-frame-nophoto.png', none.buf);
+  assert.deepEqual(pngSize(none.buf), { width: 1080, height: 1920 });
+});
+
+test('editor: an unreadable photo is dropped with a message and the file input is cleared', async () => {
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('this is not a jpeg at all') });
+    await p.waitForFunction(() => document.getElementById('error')?.hidden === false);
+    assert.equal(await p.locator('#error').textContent(), 'That photo could not be read. Try a JPEG or PNG.');
+    assert.equal(await p.locator('#story .bg img').count(), 0);
+    assert.equal(await p.inputValue('[name=photo]'), '');
+  });
+});
+
 // ---------- clamped text is never cut mid-line ----------
 
 test('clamped text never shrinks below its line clamp (worst-case content, every layout)', async () => {
@@ -735,7 +891,13 @@ async function makeJpeg(w, h, kind = 'photo') {
     const c = document.createElement('canvas');
     c.width = w; c.height = h;
     const g = c.getContext('2d');
-    if (kind === 'stripes') {
+    if (kind === 'bright') {
+      // a near-white photo with a tan block behind the caption area: the hardest case for white text
+      const grad = g.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0, '#f4f7ff'); grad.addColorStop(1, '#e9ece4');
+      g.fillStyle = grad; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#c8b38a'; g.fillRect(w * 0.16, h * 0.44, w * 0.67, h * 0.14);
+    } else if (kind === 'stripes') {
       for (let x = 0; x < w; x += 8) { g.fillStyle = (x / 8) % 2 ? '#ffffff' : '#000000'; g.fillRect(x, 0, 8, h); }
     } else {
       const grad = g.createLinearGradient(0, 0, w, h);
