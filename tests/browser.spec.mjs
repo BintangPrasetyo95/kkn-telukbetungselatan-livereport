@@ -62,6 +62,12 @@ function textBoxes(p) {
   });
 }
 
+/** Text is kept inside the Instagram safe zone. The frame's stickers and plates follow the reference artwork instead (top-left and bottom-right), so only x is limited there. */
+function safeOk(layout, b) {
+  if (layout === 'frame' && /sticker|plate/.test(b.cls)) return b.left >= 40 && b.right <= 1040 && b.top >= 0 && b.bottom <= 1920;
+  return b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580;
+}
+
 for (const layout of ['photo', 'announcement', 'stats']) {
   test(`safe zone: ${layout} with worst-case content`, async () => {
     await render(worst(layout));
@@ -89,7 +95,7 @@ test('safe zone: unbroken long words do not overflow', async () => {
   for (const layout of ['frame', 'photo', 'announcement', 'stats']) {
     await render({ ...worst(layout), title: 'A'.repeat(200), caption: 'b'.repeat(400), location: 'c'.repeat(100) });
     for (const b of await textBoxes(page)) {
-      assert.ok(b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580, `${layout} ${b.cls} ${JSON.stringify(b)}`);
+      assert.ok(safeOk(layout, b), `${layout} ${b.cls} ${JSON.stringify(b)}`);
     }
   }
 });
@@ -279,14 +285,19 @@ test('frame: structure, constant texts and logos', async () => {
   for (const b of bands) assert.ok(!overlaps(b, win), `band ${JSON.stringify(b)} overlaps the window`);
 
   // placement limits from the spec
-  assert.ok((await boxOf('.sticker-live')).top >= 262, 'LIVE sticker top');
-  assert.ok((await boxOf('.sticker-report')).top >= 262, 'REPORT sticker top');
-  assert.ok((await boxOf('.logos')).top >= 270, 'logo pill top');
+  // placement follows the reference artwork (top left, top right corner, bottom right)
+  const live = await boxOf('.sticker-live'); const rep = await boxOf('.sticker-report'); const pill = await boxOf('.logos');
+  assert.ok(live.left >= 40 && live.top >= 30 && live.bottom <= 190, `LIVE sticker ${JSON.stringify(live)}`);
+  assert.ok(rep.left >= 40 && rep.top >= 150 && rep.bottom <= 320, `REPORT sticker ${JSON.stringify(rep)}`);
+  assert.ok(pill.top >= 20 && pill.top <= 60 && Math.abs(pill.right - 1080) <= 1 && pill.left >= 780, `logo pill ${JSON.stringify(pill)}`);
   for (const sel of ['.plate-1', '.plate-2']) {
     const b = await boxOf(sel);
-    assert.ok(b.bottom <= 1580.5 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
+    assert.ok(b.bottom <= 1900 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
   }
-  assert.ok(Math.abs((await boxOf('.plate-1')).right - 1020) <= 1 && Math.abs((await boxOf('.plate-2')).right - 1020) <= 1, 'plates end at x=1020');
+  const p1 = await boxOf('.plate-1'); const p2 = await boxOf('.plate-2');
+  assert.ok(Math.abs(p1.right - 960) <= 1 && Math.abs(p2.right - 1020) <= 1, 'plates end at x=960 and x=1020 (staggered)');
+  assert.ok(p1.top < 1695 && p1.bottom > 1695, 'plate 1 straddles the window bottom edge');
+  assert.ok(p2.top >= 1695, 'plate 2 sits on the bottom band');
   const rot = await page.evaluate(() => ['.sticker-live', '.sticker-report'].map((s) => getComputedStyle(document.querySelector('#story ' + s)).transform));
   assert.ok(rot.every((t) => t && t !== 'none'), `stickers are tilted: ${rot}`);
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('#story .sticker-live')).fontWeight), '900');
@@ -299,11 +310,11 @@ test('frame: safe zone and no overlaps with worst-case content', async () => {
     assert.ok(boxes.length >= 8, `expected many text boxes, got ${boxes.length}`);
     for (const b of boxes) {
       const where = `${b.cls} "${b.text}" ${JSON.stringify(b)}`;
-      assert.ok(b.top >= 250 && b.bottom <= 1580 && b.left >= 60 && b.right <= 1020, `text inside safe zone: ${where}`);
+      assert.ok(safeOk('frame', b), `text inside safe zone: ${where}`);
     }
     for (const sel of ['.plate-1', '.plate-2']) {
       const b = await boxOf(sel);
-      assert.ok(b.bottom <= 1580.5 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
+      assert.ok(b.bottom <= 1900 && b.right <= 1020.5, `${sel} ${JSON.stringify(b)}`);
     }
     const strip = await boxOf('.strip');
     assert.ok(strip.left >= 100 && strip.right <= 980 && strip.top >= 90 && strip.bottom <= 1695, `strip inside the window ${JSON.stringify(strip)}`);
@@ -486,7 +497,7 @@ test('editor: frame export keeps blurred bands, a crisp window, decor and logos 
 test('frame: the mic body keeps its soft fill (not overridden by the outline style)', async () => {
   await render(frameReport());
   const body = await page.evaluate(() => {
-    const rect = document.querySelector('#story .decor g[transform^="translate(66 196)"] > rect');
+    const rect = document.querySelector('#story .decor g[transform^="translate(60 86)"] > rect');
     const cs = getComputedStyle(rect);
     return { fill: rect.getAttribute('fill'), opacity: rect.getAttribute('fill-opacity'), stroke: rect.getAttribute('stroke'), computedFill: cs.fill };
   });
@@ -707,11 +718,10 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
     assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
     const pl = boxes.plate1;
     const pill = boxes.logos;
-    const [above, below, left, right, top, topRef, edge, edgeRef, pillTop] = await pngRects(buf, [
-      [952, pl.top + 6, 24, 8],            // plate 1, just left of x=980 (over the window)
-      [984, pl.top + 6, 24, 8],            // just right (over the right band)
-      [pill.left + pill.width - 42, pill.top + 16, 10, 6], // pill, left of x=980 (no chip here)
-      [pill.left + pill.width - 28, pill.top + 16, 10, 6], // pill, right of x=980
+    const [above, below, pillSeam, top, topRef, edge, edgeRef, pillTop] = await pngRects(buf, [
+      [pl.left + 8, 1683, 28, 8],          // plate 1, just above y=1695 (over the window)
+      [pl.left + 8, 1699, 28, 8],          // just below (over the bottom band)
+      [940, pill.top + pill.height - 9, 80, 5], // pill bottom padding across the window's right edge (x=980); no chip here
       [450, 4, 170, 24],                    // top band, outermost rows
       [450, 60, 170, 24],                   // top band, well inside
       [2, 920, 24, 380],                    // left band, outermost columns
@@ -721,9 +731,10 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
     const problems = [];
     const check = (ok, msg) => { if (!ok) problems.push(msg); };
     const seam = Math.abs(meanLuma(above) - meanLuma(below));
-    check(seam < 14, `plate 1 seam at x=980: step ${seam.toFixed(1)}`);
-    const pillStep = Math.abs(meanLuma(left) - meanLuma(right));
-    check(pillStep < 14, `logo pill seam at x=980: step ${pillStep.toFixed(1)}`);
+    check(seam < 14, `plate 1 seam at y=1695: step ${seam.toFixed(1)}`);
+    // photo and band differ, so the pill shows a gradient there; a missing frost layer would show a 1 px step
+    const pillStep = sharpness(pillSeam).max;
+    check(pillStep < 14, `logo pill seam at x=980: max pixel step ${pillStep.toFixed(1)}`);
     const decor = sharpness(pillTop);
     check(decor.max < 8, `decor swirls crisp inside the pill: max step ${decor.max.toFixed(1)}`);
     for (const [a, b, name] of [[top, topRef, 'top band'], [edge, edgeRef, 'left band']]) {
@@ -838,7 +849,7 @@ test('safe zone: very long dateText and program stay inside the card and safe zo
         });
         for (const b of await textBoxes(page)) {
           const where = `${layout} ${b.cls} ${JSON.stringify(b)}`;
-          assert.ok(b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580, where);
+          assert.ok(safeOk(layout, b), where);
         }
         const inCard = await page.evaluate(() => [...document.querySelectorAll('#story .card *, #story .strip *')]
           .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== ''))

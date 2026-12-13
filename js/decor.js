@@ -59,7 +59,7 @@ function swirls() {
 /** Vintage microphone, tilted, peeking out behind the LIVE sticker. */
 function mic() {
   const stroke = { fill: 'none', stroke: '#fff', 'stroke-width': 3.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'stroke-opacity': 0.9 };
-  const g = node('g', { transform: 'translate(66 196) rotate(-24)' });
+  const g = node('g', { transform: 'translate(60 86) rotate(-24)' });
   g.appendChild(node('rect', { x: -34, y: -74, width: 68, height: 112, rx: 34, ...stroke, fill: '#fff', 'fill-opacity': 0.16 }));
   for (const y of [-44, -22, 0]) g.appendChild(node('path', { d: `M-34 ${y} H34`, ...stroke, 'stroke-width': 2.2, 'stroke-opacity': 0.55 }));
   g.appendChild(node('path', { d: 'M0 -74 V38', ...stroke, 'stroke-width': 2.2, 'stroke-opacity': 0.55 }));
@@ -74,7 +74,7 @@ const BARS = [14, 30, 52, 24, 64, 90, 46, 70, 104, 58, 38, 80, 110, 66, 42, 28, 
 function waveBars() {
   const g = node('g', { fill: MINT, 'fill-opacity': 0.96 });
   BARS.forEach((h, i) => {
-    g.appendChild(node('rect', { x: 22 + i * 17, y: 1790 - h, width: 8, height: h * 2, rx: 4 }));
+    g.appendChild(node('rect', { x: 4 + i * 15, y: 1812 - h * 0.75, width: 8, height: h * 1.5, rx: 4 }));
   });
   return g;
 }
@@ -116,15 +116,15 @@ export function buildDecor() {
     swirls(),
     waveShape(),
     waveBars(),
-    dots(20, 640, 3, 6, 26, 4.5, [0.8, 0.55, 0.3]),
-    dots(1000, 640, 3, 6, 26, 4.5, [0.3, 0.55, 0.8]),
+    dots(62, 326, 3, 6, 38, 5, [0.8, 0.55, 0.3]),
+    dots(877, 1376, 6, 3, 37, 5, [0.22, 0.3, 0.4, 0.55, 0.7, 0.85]),
     mic(),
-    sparkle(352, 74, 36),
-    sparkle(408, 126, 17, 0.9),
-    sparkle(300, 150, 10, 0.75),
-    sparkle(30, 880, 16, 0.9),
-    sparkle(1050, 1248, 20, 0.9),
-    sparkle(30, 1360, 14, 0.85),
+    sparkle(340, 38, 34),
+    sparkle(376, 84, 18, 0.9),
+    sparkle(362, 8, 10, 0.75),
+    sparkle(44, 546, 16, 0.9),
+    sparkle(1009, 1242, 20, 0.9),
+    sparkle(50, 1390, 15, 0.85),
   );
   return svg;
 }

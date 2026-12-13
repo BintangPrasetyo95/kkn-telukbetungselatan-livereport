@@ -78,3 +78,5 @@ The supplied logos are tiny (24x23 and 18x23 px). At roughly 100 px they will lo
 ## Implementation notes (Task 4 review, 2026-12-13)
 - The LIVE/REPORT stickers are flat-tinted, not blurred, and are not `.glass`: the export frost box is axis-aligned and cannot follow their rotation. Preview and export match.
 - `.strip` is omitted when title, caption, time, day and date are all empty, even if the program label is set (the program label alone shows nowhere in `frame`).
+
+- Asset placement (frame) follows the reference, measured on 1080x1920: mic and LIVE sticker top-left (LIVE x66 y44, REPORT x60 y166), logo pill flush to the right edge at y32 (right end square, bleeds off canvas), plate 1 y1644..1776 right edge x960 (straddles the window bottom at y1695), plate 2 y1782..1868 right edge x1020 on the bottom band, left dot grid x62 y326, right dot grid y1376, sound-wave bars bottom left. This deliberately puts the stickers and plates outside the Instagram safe zone (y 250..1580), which still binds the info strip and the other three layouts; stickers/plates are limited to x 40..1040.
