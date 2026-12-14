@@ -6,6 +6,7 @@ import { buildHeroTitle } from './hero.js';
 import { buildBrand } from './brand.js';
 import { buildIntro } from './intro.js';
 import { calendarUrl, loadCalendar3d } from './calendar3d.js';
+import { docFrames, DOCS_CAPTION, DOCS_MAX } from './docs.js';
 
 /** Fixed brand tag (top row, or plate 1 in the frame layout); the editable program label lives in the card. */
 const TAG_TEXT = 'KKN TBS 2027';
@@ -13,7 +14,7 @@ const PLACEHOLDER_URL = new URL('../assets/placeholder.png', import.meta.url).hr
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const LAYOUTS = ['frame', 'photo', 'announcement', 'stats'];
+const LAYOUTS = ['frame', 'photo', 'announcement', 'stats', 'docs'];
 
 /** The two logo files baked into the frame layout. Replace the files to replace the logos. */
 const LOGO_FILES = ['assets/logos/logo-3.png', 'assets/logos/logo-2.png', 'assets/logos/logo-1.png']; // left to right: logo 3 is the leftmost
@@ -235,8 +236,53 @@ function upgradeCalendar(tile, url) {
   tile.classList.add('has3d');
 }
 
+/**
+ * The Documentation layout's photo group: one glass frame per photo (see docFrames for where they sit and how they
+ * lean) and, when there is a caption, a strip under them. No photo at all shows three placeholder frames, never an
+ * empty canvas. The tilt is an inline transform: js/motion.js owns the CSS translate/rotate/scale properties.
+ * @param {string[]} urls at most DOCS_MAX are used
+ * @param {string} caption
+ * @returns {HTMLElement}
+ */
+function buildDocPhotos(urls, caption) {
+  const shown = urls.filter(Boolean).slice(0, DOCS_MAX);
+  const group = el('div', 'doc-photos');
+  const sources = shown.length ? shown : Array(DOCS_MAX).fill(PLACEHOLDER_URL);
+  docFrames(sources.length).forEach((f, i) => {
+    const frame = el('div', 'doc-photo');
+    frame.dataset.float = `doc${i + 1}`;
+    frame.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;transform:rotate(${f.rot}deg)`;
+    const img = el('img', shown.length ? '' : 'placeholder');
+    img.alt = '';
+    img.src = sources[i];
+    frame.appendChild(img);
+    group.appendChild(frame);
+  });
+  if (caption) {
+    const strip = el('div', 'doc-caption');
+    strip.style.cssText = `left:${DOCS_CAPTION.x}px;top:${DOCS_CAPTION.y}px;width:${DOCS_CAPTION.w}px;height:${DOCS_CAPTION.h}px`;
+    strip.appendChild(el('div', 'doc-caption-text', caption));
+    group.appendChild(strip);
+  }
+  return group;
+}
+
+/** The lime sticker's text in the Documentation layout, and what it takes to keep it on the canvas. */
+const DOCS_TAG = 'DOKUMENTASI';
+const TAG_FONT = 58;          // px, matches css .tag-lime
+const TAG_X_MAX = 1040;       // story px: the sticker's right edge stays inside this
+const TAG_CHROME = 70;        // left 350 is the sticker's offset in the header; padding and border add to its width
+
+/** Font size for a lime sticker saying `text`: the CSS size, shrunk only if it would pass TAG_X_MAX at the header's scale. */
+function tagFontSize(text) {
+  const k = 0.75;   // the header scale (css --k)
+  const advance = 0.9;   // rough advance of Unbounded 900 capitals in em (as in js/hero.js)
+  const right = (350 + TAG_CHROME + [...text].length * advance * TAG_FONT) * k;
+  return right <= TAG_X_MAX ? TAG_FONT : Math.floor(TAG_FONT * (TAG_X_MAX / right));
+}
+
 /** Hero (script word, chrome title, lime tag), glass shapes, info stickers, KKN brand stickers, Instagram bar, date tile, logos. */
-function renderFrame(root, report) {
+function renderFrame(root, report, docs = false) {
   const scrim = el('div', 'scrim');
   scrim.dataset.enter = 'scrim';
   root.appendChild(scrim);
@@ -245,11 +291,14 @@ function renderFrame(root, report) {
   root.appendChild(veil);
   const title = buildHeroTitle(clean(report.title));
   root.appendChild(buildDecor(Number(title.getAttribute('height'))));
+  if (docs) root.appendChild(buildDocPhotos(report.photoUrls || [], clean(report.caption)));   // under the hero and every sticker
 
   const hero = el('div', 'hero');
   hero.dataset.enter = 'top';
   hero.appendChild(title);
-  hero.appendChild(el('div', 'tag-lime', 'REPORT'));
+  const tag = el('div', 'tag-lime', docs ? DOCS_TAG : 'REPORT');
+  if (docs && tagFontSize(DOCS_TAG) < TAG_FONT) tag.style.fontSize = `${tagFontSize(DOCS_TAG)}px`;
+  hero.appendChild(tag);
   root.appendChild(hero);
 
   const infos = buildInfoStickers(report);
@@ -273,12 +322,14 @@ function renderFrame(root, report) {
  */
 export function renderStory(root, report) {
   const layout = LAYOUTS.includes(report.layout) ? report.layout : 'frame';
+  const docs = layout === 'docs';
   root.replaceChildren();
-  root.dataset.layout = layout;
+  root.dataset.layout = docs ? 'frame' : layout;   // the Documentation layout is the Frame's design with a photo group
+  if (docs) root.dataset.docs = 'true'; else delete root.dataset.docs;
 
   root.appendChild(buildBg({ ...report, layout }));
-  if (layout === 'frame') {
-    renderFrame(root, report);
+  if (layout === 'frame' || docs) {
+    renderFrame(root, report, docs);
     return;
   }
   root.appendChild(buildTop(report));

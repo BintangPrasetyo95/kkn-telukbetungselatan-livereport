@@ -4,6 +4,9 @@ import { chromium } from 'playwright';
 import { startServer } from './serve.mjs';
 import { routeThree } from './three-route.mjs';
 import { defaultReport } from '../js/model.js';
+import { docFrames, DOCS_AREA, DOCS_CAPTION } from '../js/docs.js';
+import { FLOATS, floatAt } from '../js/float.js';
+import { ENTER } from '../js/enter.js';
 
 const LONG_TITLE = 'Judul sangat panjang untuk menguji batas aman '.repeat(5).slice(0, 200);
 const LONG_CAPTION = 'Keterangan yang sangat panjang sekali untuk menguji pemotongan teks. '.repeat(8).slice(0, 400);
@@ -486,6 +489,167 @@ test('frame: logos load into white round chips; a failed logo file hides its chi
     const { buf } = await exportViaButton(p);
     assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
   });
+});
+
+// ---------- docs layout ----------
+
+const docsReport = (n, over = {}) => ({
+  ...frameReport(), layout: 'docs', photoUrls: Array.from({ length: n }, () => PIXEL), ...over,
+});
+/** The frames as drawn: unrotated box, tilt and the four rotated corners, read from the DOM. */
+const docFrameBoxes = () => page.evaluate(() => [...document.querySelectorAll('#story .doc-photos .doc-photo')].map((e) => {
+  const x = parseFloat(e.style.left); const y = parseFloat(e.style.top); const w = parseFloat(e.style.width); const h = parseFloat(e.style.height);
+  const rot = parseFloat(/rotate\((-?[\d.]+)deg\)/.exec(e.style.transform)?.[1] ?? 'NaN');
+  const a = rot * Math.PI / 180; const cx = x + w / 2; const cy = y + h / 2;
+  const corners = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]]
+    .map(([px, py]) => [cx + px * Math.cos(a) - py * Math.sin(a), cy + px * Math.sin(a) + py * Math.cos(a)]);
+  return { x, y, w, h, rot, corners, float: e.dataset.float, imgs: e.querySelectorAll('img').length };
+}));
+/** True when two convex polygons (arrays of [x, y]) overlap or touch. */
+function polysOverlap(a, b) {
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const [x1, y1] = poly[i]; const [x2, y2] = poly[(i + 1) % poly.length];
+      const nx = y1 - y2; const ny = x2 - x1;
+      const proj = (pts) => pts.map(([x, y]) => x * nx + y * ny);
+      const pa = proj(a); const pb = proj(b);
+      if (Math.max(...pa) < Math.min(...pb) || Math.max(...pb) < Math.min(...pa)) return false;
+    }
+  }
+  return true;
+}
+const polyBox = (pts) => ({ left: Math.min(...pts.map((p) => p[0])), right: Math.max(...pts.map((p) => p[0])), top: Math.min(...pts.map((p) => p[1])), bottom: Math.max(...pts.map((p) => p[1])) });
+
+test('docs layout: 1, 2 and 3 photos give that many frames, inside the area and clear of each other', async () => {
+  for (const n of [1, 2, 3]) {
+    await render(docsReport(n));
+    assert.equal(await page.getAttribute('#story', 'data-layout'), 'frame');
+    assert.equal(await page.getAttribute('#story', 'data-docs'), 'true');
+    assert.equal(await page.locator('#story > .doc-photos').count(), 1);
+    const frames = await docFrameBoxes();
+    assert.equal(frames.length, n);
+    frames.forEach((f, i) => {
+      assert.equal(f.imgs, 1, `frame ${i} holds one img`);
+      assert.equal(f.float, `doc${i + 1}`);
+      const want = docFrames(n)[i];
+      for (const k of ['x', 'y', 'w', 'h', 'rot']) assert.ok(Math.abs(f[k] - want[k]) < 0.01, `frame ${i} ${k}: ${f[k]} vs ${want[k]}`);
+      const b = polyBox(f.corners);
+      assert.ok(b.left >= DOCS_AREA.x - 0.5 && b.right <= DOCS_AREA.x + DOCS_AREA.w + 0.5 && b.top >= DOCS_AREA.y - 0.5 && b.bottom <= DOCS_AREA.y + DOCS_AREA.h + 0.5, `frame ${i} inside the area, tilt included: ${JSON.stringify(b)}`);
+      assert.ok(b.left >= 0 && b.right <= 1080 && b.top >= 0 && b.bottom <= 1920, `frame ${i} inside the canvas`);
+    });
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) assert.ok(!polysOverlap(frames[i].corners, frames[j].corners), `frames ${i} and ${j} overlap (${n} photos)`);
+    // the photos fill their frame and are cover-cropped; the tilt is inline, never the CSS rotate property that js/motion.js owns
+    const looks = await page.evaluate(() => [...document.querySelectorAll('#story .doc-photo')].map((e) => {
+      const img = e.querySelector('img'); const cs = getComputedStyle(img); const fr = getComputedStyle(e);
+      const r = e.getBoundingClientRect(); const ir = img.getBoundingClientRect();
+      return { fit: cs.objectFit, rotateProp: fr.rotate, backdrop: fr.backdropFilter, inline: e.style.rotate, imgInside: ir.width < r.width && ir.height < r.height, radius: cs.borderTopLeftRadius };
+    }));
+    for (const l of looks) {
+      assert.equal(l.fit, 'cover'); assert.equal(l.rotateProp, 'none'); assert.equal(l.inline, ''); assert.ok(l.backdrop === 'none' || l.backdrop === '', 'no backdrop-filter'); assert.ok(l.imgInside); assert.equal(l.radius, '24px');
+    }
+  }
+});
+
+test('docs layout: the order keeps the header text above the photos and the stickers, chips, bar, tile and logos on top', async () => {
+  await render(docsReport(3));
+  const order = await page.evaluate(() => [...document.getElementById('story').children].map((c) => c.className.baseVal ?? c.className));
+  const at = (cls) => order.findIndex((c) => c.split(' ').includes(cls));
+  assert.ok(at('doc-photos') > at('decor'), 'after the decor');
+  for (const cls of ['hero', 'infos', 'brand', 'bar', 'datetile', 'logos']) assert.ok(at('doc-photos') < at(cls), `photos are under .${cls}`);
+});
+
+test('docs layout: the lime sticker reads DOKUMENTASI and fits the canvas; other layouts are unchanged', async () => {
+  await render(docsReport(2));
+  assert.equal(await page.locator('#story .tag-lime').textContent(), 'DOKUMENTASI');
+  const tag = await boxOf('.tag-lime');
+  assert.ok(tag.left >= 0 && tag.right <= 1040, `sticker inside x 0..1040: ${JSON.stringify(tag)}`);
+  assert.equal(await page.locator('#story .bg img').count(), 0, 'no full-bleed photo');
+  await render(frameReport());
+  assert.equal(await page.locator('#story .tag-lime').textContent(), 'REPORT');
+  assert.equal(await page.locator('#story .doc-photos').count(), 0);
+  assert.equal(await page.evaluate(() => document.getElementById('story').dataset.docs), undefined, 'frame does not carry data-docs');
+  await render(docsReport(1));
+  await render({ ...frameReport(), layout: 'photo' });
+  assert.equal(await page.evaluate(() => document.getElementById('story').dataset.docs), undefined, 'switching away clears data-docs');
+  assert.equal(await page.locator('#story .doc-photos').count(), 0);
+});
+
+test('docs layout: no photo shows three placeholder frames', async () => {
+  for (const photoUrls of [[], undefined]) {
+    await render(docsReport(0, { photoUrls }));
+    assert.equal((await docFrameBoxes()).length, 3);
+    const srcs = await page.locator('#story .doc-photo img').evaluateAll((is) => is.map((i) => i.getAttribute('src')));
+    assert.equal(srcs.length, 3);
+    for (const s of srcs) assert.match(s, /assets\/placeholder\.png$/);
+  }
+  await render(docsReport(5));
+  assert.equal((await docFrameBoxes()).length, 3, 'more than 3 are cut to 3 here too');
+});
+
+test('docs layout: frames stay clear of the chips, the sticker and the caption strip with worst-case content', async () => {
+  for (const n of [1, 2, 3]) {
+    await render({ ...docsReport(n), title: LONG_TITLE, caption: LONG_CAPTION, location: worst('frame').location, time: worst('frame').time, dayNo: 12 });
+    const frames = await docFrameBoxes();
+    const infos = await boxOf('.infos');
+    const cap = await boxOf('.doc-caption');
+    const bar = await boxOf('.bar');
+    const strip = (await page.evaluate(() => { const e = document.querySelector('#story .doc-caption'); return { left: parseFloat(e.style.left), top: parseFloat(e.style.top), width: parseFloat(e.style.width), height: parseFloat(e.style.height) }; }));
+    assert.deepEqual(strip, { left: DOCS_CAPTION.x, top: DOCS_CAPTION.y, width: DOCS_CAPTION.w, height: DOCS_CAPTION.h });
+    for (const f of frames) {
+      const b = polyBox(f.corners);
+      assert.ok(b.bottom < cap.top, `frame above the caption strip: ${b.bottom} vs ${cap.top}`);
+      assert.ok(b.bottom < infos.top, `frame above the chips: ${b.bottom} vs ${infos.top}`);
+    }
+    assert.ok(!overlaps(cap, infos), `caption strip and chips: ${JSON.stringify([cap, infos])}`);
+    assert.ok(cap.bottom <= bar.top && cap.left >= 0 && cap.right <= 1080);
+    // the lime sticker sits in the header, above the photos
+    const tag = await boxOf('.tag-lime');
+    assert.ok(tag.bottom <= Math.min(...frames.map((f) => polyBox(f.corners).top)) + 1, `sticker above the frames: ${tag.bottom}`);
+    assert.ok(!overlaps(tag, infos));
+  }
+});
+
+test('docs layout: the caption strip is absent when empty and clamps to 2 lines when long', async () => {
+  await render(docsReport(2, { caption: '' }));
+  assert.equal(await page.locator('#story .doc-caption').count(), 0);
+  await render(docsReport(2, { caption: '   ' }));
+  assert.equal(await page.locator('#story .doc-caption').count(), 0);
+  await render(docsReport(2, { caption: LONG_CAPTION }));
+  const m = await page.locator('#story .doc-caption').evaluate((e) => {
+    const t = e.querySelector('.doc-caption-text'); const cs = getComputedStyle(t); const line = parseFloat(cs.lineHeight);
+    return { clamp: cs.webkitLineClamp, wrap: cs.overflowWrap, backdrop: getComputedStyle(e).backdropFilter, stripH: e.getBoundingClientRect().height, textH: t.getBoundingClientRect().height, line, cut: t.scrollHeight > t.clientHeight + 1, text: t.textContent, ell: cs.textOverflow };
+  });
+  assert.equal(m.clamp, '2');
+  assert.equal(m.wrap, 'anywhere');
+  assert.ok(m.backdrop === 'none' || m.backdrop === '', 'no backdrop-filter');
+  assert.equal(m.text, LONG_CAPTION.trim());
+  assert.ok(m.stripH <= DOCS_CAPTION.h + 0.5, `strip height ${m.stripH}`);
+  assert.ok(m.textH <= 2 * m.line + 1, `at most two lines: ${m.textH} vs line ${m.line}`);
+  assert.ok(m.cut, 'the 400-character caption is cut, not squeezed');
+  await render(docsReport(2, { caption: 'Satu baris saja.' }));
+  const one = await page.locator('#story .doc-caption .doc-caption-text').evaluate((t) => { const e = t.parentElement.getBoundingClientRect(); const r = t.getBoundingClientRect(); return { above: r.top - e.top, below: e.bottom - r.bottom }; });
+  assert.ok(Math.abs(one.above - one.below) <= 2, `a short caption sits centred in its strip: ${JSON.stringify(one)}`);
+  await render(docsReport(1, { caption: 'b'.repeat(400) }));
+  const cb = await boxOf('.doc-caption');
+  assert.ok(cb.right <= 1080 && cb.bottom - cb.top <= DOCS_CAPTION.h + 0.5, 'unbroken caption stays in its strip');
+});
+
+test('docs layout: frames are floating pieces (doc1..3) with an entrance, and reduced motion leaves them at rest', async () => {
+  for (const id of ['doc1', 'doc2', 'doc3']) {
+    assert.ok(FLOATS[id], `FLOATS.${id}`);
+    assert.ok(ENTER[id] && ENTER[id].kind === 'glide', `ENTER.${id}`);
+    const f = floatAt(id, 1.7);
+    assert.ok(f.dx !== 0 || f.dy !== 0, `${id} moves`);
+  }
+  assert.deepEqual(['doc1', 'doc2', 'doc3'].map((id) => ENTER[id].delay), [1.10, 1.22, 1.34]);
+  assert.equal(new Set(['doc1', 'doc2', 'doc3'].map((id) => FLOATS[id].period)).size, 3, 'different periods');
+  await render(docsReport(3));
+  await page.waitForTimeout(250);
+  const rest = await page.locator('#story .doc-photo').evaluateAll((es) => es.map((e) => ({ translate: e.style.translate, rotate: e.style.rotate, scale: e.style.scale, opacity: e.style.opacity, transform: e.style.transform })));
+  for (const r of rest) {
+    assert.equal(r.translate, ''); assert.equal(r.rotate, ''); assert.equal(r.scale, ''); assert.equal(r.opacity, '');
+    assert.match(r.transform, /^rotate\(-?[\d.]+deg\)$/);
+  }
 });
 
 test('editor: frame export keeps the logos, the stickers and the decor at 1080x1920', async () => {

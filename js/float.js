@@ -44,6 +44,11 @@ export const FLOATS = {
   sparkles:  { ax: 3, ay: 6, rot: 0,   period: 4.2, phase: 0.4 },
   tile:      { ax: 0, ay: 7, rot: 1.2, period: 5.0, phase: 1.0 },
   logos:     { ax: 0, ay: 5, rot: 0,   period: 6.9, phase: 2.8 },   // flush right: vertical only
+  // Documentation layout photo frames: tilted by their own transform, so no rotation here; the frames sit 24 px apart
+  // (see js/docs.js), and these amplitudes can close that by at most ay + ay of two neighbours (11 to 13 px)
+  doc1:      { ax: 3, ay: 6, rot: 0,   period: 6.3, phase: 0.9 },
+  doc2:      { ax: 0, ay: 5, rot: 0,   period: 5.4, phase: 2.4 },
+  doc3:      { ax: 0, ay: 6, rot: 0,   period: 7.2, phase: 4.1 },
 };
 
 /** The most any asset moves up or down; layout checks use it as their tolerance. */

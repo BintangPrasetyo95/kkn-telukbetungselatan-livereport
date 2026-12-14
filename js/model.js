@@ -1,8 +1,8 @@
 // Pure data logic for the KKN live report story. No DOM access.
 
-/** @typedef {'frame'|'photo'|'announcement'|'stats'} Layout */
+/** @typedef {'frame'|'photo'|'announcement'|'stats'|'docs'} Layout */
 /** @typedef {{label: string, value: string}} Stat */
-/** @typedef {{layout: Layout, program: string, title: string, caption: string, location: string, time: string, dayNo: number|null, dateText: string, date: string, instagram: string, photoUrl: string|null, video?: HTMLVideoElement|null, stats: Stat[]}} Report */
+/** @typedef {{layout: Layout, program: string, title: string, caption: string, location: string, time: string, dayNo: number|null, dateText: string, date: string, instagram: string, photoUrl: string|null, photoUrls?: string[], video?: HTMLVideoElement|null, stats: Stat[]}} Report */
 /** @typedef {{icon: 'pin'|'clock'|'day', text: string}} Chip */
 
 export const SAFE = Object.freeze({ width: 1080, height: 1920, top: 250, bottom: 340, side: 60 });
