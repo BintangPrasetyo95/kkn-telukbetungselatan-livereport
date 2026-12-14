@@ -80,21 +80,25 @@ const isWebKit = () => /iP(hone|ad|od)/.test(navigator.userAgent)
  * pixels repeated on every side, so a blurred copy has real pixels (not transparent ones) to sample
  * at the canvas edge.
  * @param {HTMLImageElement} img
- * @param {number} [pad]
+ * @param {number} [pad] in story px
+ * @param {number} [k] resolution factor: 2 draws the photo at 2160x3840 for a high-quality export
  * @returns {Promise<{url: string, padUrl: string|null}|null>} object URLs of JPEGs, or null if it could not be drawn
  */
-async function coverPhoto(img, pad = 0) {
+async function coverPhoto(img, pad = 0, k = 1) {
   try {
     await img.decode();
+    const W = STORY_W * k;
+    const H = STORY_H * k;
+    const P = pad * k;
     const canvas = document.createElement('canvas');
-    canvas.width = STORY_W;
-    canvas.height = STORY_H;
+    canvas.width = W;
+    canvas.height = H;
     const ctx = canvas.getContext('2d');
-    const scale = Math.max(STORY_W / img.naturalWidth, STORY_H / img.naturalHeight);
+    const scale = Math.max(W / img.naturalWidth, H / img.naturalHeight);
     const w = img.naturalWidth * scale;
     const h = img.naturalHeight * scale;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(img, (STORY_W - w) / 2, (STORY_H - h) / 2, w, h);
+    ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
     const toUrl = async (c) => {
       const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.95));
       return blob ? URL.createObjectURL(blob) : null;
@@ -102,18 +106,18 @@ async function coverPhoto(img, pad = 0) {
     const url = await toUrl(canvas);
     if (!url) return null;
     let padUrl = null;
-    if (pad > 0) {
+    if (P > 0) {
       const big = document.createElement('canvas');
-      big.width = STORY_W + 2 * pad;
-      big.height = STORY_H + 2 * pad;
+      big.width = W + 2 * P;
+      big.height = H + 2 * P;
       const g = big.getContext('2d');
-      g.drawImage(canvas, pad, pad);
-      g.drawImage(canvas, 0, 0, STORY_W, 1, pad, 0, STORY_W, pad);
-      g.drawImage(canvas, 0, STORY_H - 1, STORY_W, 1, pad, pad + STORY_H, STORY_W, pad);
-      g.drawImage(canvas, 0, 0, 1, STORY_H, 0, pad, pad, STORY_H);
-      g.drawImage(canvas, STORY_W - 1, 0, 1, STORY_H, pad + STORY_W, pad, pad, STORY_H);
-      for (const [sx, sy, dx, dy] of [[0, 0, 0, 0], [STORY_W - 1, 0, pad + STORY_W, 0], [0, STORY_H - 1, 0, pad + STORY_H], [STORY_W - 1, STORY_H - 1, pad + STORY_W, pad + STORY_H]]) {
-        g.drawImage(canvas, sx, sy, 1, 1, dx, dy, pad, pad);
+      g.drawImage(canvas, P, P);
+      g.drawImage(canvas, 0, 0, W, 1, P, 0, W, P);
+      g.drawImage(canvas, 0, H - 1, W, 1, P, P + H, W, P);
+      g.drawImage(canvas, 0, 0, 1, H, 0, P, P, H);
+      g.drawImage(canvas, W - 1, 0, 1, H, P + W, P, P, H);
+      for (const [sx, sy, dx, dy] of [[0, 0, 0, 0], [W - 1, 0, P + W, 0], [0, H - 1, 0, P + H], [W - 1, H - 1, P + W, P + H]]) {
+        g.drawImage(canvas, sx, sy, 1, 1, dx, dy, P, P);
       }
       padUrl = await toUrl(big);
     }
@@ -169,9 +173,10 @@ function bakeLineClamps(root) {
  * template alone on a transparent canvas, to be laid over a video.
  * @param {{host: HTMLElement|null, urls: string[]}} track
  * @param {boolean} [overlay]
+ * @param {number} [k] resolution factor of the embedded photo (1 or 2)
  * @returns {Promise<HTMLElement>} the story copy to render
  */
-async function buildExportCopy(story, track, overlay = false) {
+async function buildExportCopy(story, track, overlay = false, k = 1) {
   const sel = '.pill, .tag, .glass';
   const node = /** @type {HTMLElement} */ (story.cloneNode(true));
   const liveImg = /** @type {HTMLImageElement|null} */ (story.querySelector('.bg img'));
@@ -213,7 +218,7 @@ async function buildExportCopy(story, track, overlay = false) {
   const frame = node.dataset.layout === 'frame';
   let padUrl = null;
   if (liveImg && bg) {
-    const photo = await coverPhoto(liveImg, frame ? FROST_PAD : 0);
+    const photo = await coverPhoto(liveImg, frame ? FROST_PAD : 0, k);
     if (photo) {
       track.urls.push(photo.url);
       if (photo.padUrl) track.urls.push(photo.padUrl);
@@ -310,16 +315,18 @@ async function readyForExport() {
  * Renders the story to a 1080x1920 PNG, assets at rest. Waits for the fonts first, otherwise the export
  * would be drawn in the fallback font.
  * @param {HTMLElement} story
- * @param {{overlay?: boolean}} [opts] overlay: the template alone, transparent, without the photo or clip
+ * @param {{overlay?: boolean, scale?: number}} [opts] overlay: the template alone, transparent, without the photo or
+ *   clip. scale: 1 gives 1080x1920 (what Instagram shows), 2 gives 2160x3840 for a sharper file.
  * @returns {Promise<Blob>}
  */
 export async function exportPng(story, opts = {}) {
+  const k = opts.scale === 2 ? 2 : 1;
   await readyForExport();
   const toPng = window.htmlToImage.toPng;
   const track = { host: null, urls: [] };
   try {
-    const node = await buildExportCopy(story, track, Boolean(opts.overlay));
-    const options = { width: STORY_W, height: STORY_H, pixelRatio: 1, style: { transform: 'none' } };
+    const node = await buildExportCopy(story, track, Boolean(opts.overlay), k);
+    const options = { width: STORY_W, height: STORY_H, pixelRatio: k, style: { transform: 'none' } };
     if (isWebKit()) await toPng(node, options); // first WebKit render comes out without images
     return dataUrlToBlob(await toPng(node, options));
   } finally {
@@ -483,6 +490,7 @@ function init() {
   const noticeBox = document.getElementById('notice');
   const videoButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('download-video'));
   const cancelButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('cancel-video'));
+  const qualitySelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('quality'));
   if (!form || !stage || !story || !button || !errorBox || !statsBox || !noticeBox || !videoButton || !cancelButton) return;
 
   let LABEL = 'Download PNG';
@@ -645,9 +653,22 @@ function init() {
     showNotice('');
     const started = revision;
     try {
-      const blob = await exportPng(story, { overlay: Boolean(videoEl) && story.dataset.layout === 'frame' });
+      const overlay = Boolean(videoEl) && story.dataset.layout === 'frame';
+      const wanted = qualitySelect && Number(qualitySelect.value) === 2 ? 2 : 1;
+      let blob;
+      let fellBack = false;
+      try {
+        blob = await exportPng(story, { overlay, scale: wanted });
+        // a browser that cannot hold a canvas this big may hand back a smaller or empty picture instead of an error
+        if (wanted === 2) { const bmp = await createImageBitmap(blob); const ok = bmp.width === STORY_W * 2 && bmp.height === STORY_H * 2; bmp.close?.(); if (!ok) throw new Error('size'); }
+      } catch (err) {
+        if (wanted === 1) throw err;
+        blob = await exportPng(story, { overlay, scale: 1 });
+        fellBack = true;
+      }
       const name = fileName(new Date());
       const result = await saveBlob(blob, name);
+      if (fellBack && !pending) showNotice('The high-quality size did not work on this device, so a standard 1080x1920 PNG was saved instead.');
       if (result === 'share-failed' && started === revision) {
         pending = { file: new File([blob], name, { type: 'image/png' }) };
         showNotice('Your browser blocked the share sheet. Tap "Share / Save image" to send it to Photos or Files.');

@@ -1784,3 +1784,29 @@ test('float: at the worst poses nothing collides (chips, stickers, pill, tile, b
   const r = await run();
   assert.deepEqual(r.problems, [], 'no collisions at any combination of the extreme poses');
 });
+
+// ---------- export quality ----------
+
+test('quality: the standard size is the default, and High gives a 2160x3840 PNG with the photo drawn sharp', async () => {
+  const jpeg = await makeJpeg(1080, 1920, 'photo');
+  await withEditor({}, async (p) => {
+    assert.equal(await p.locator('#quality').inputValue(), '1', 'standard is the default');
+    await p.setInputFiles('[name=photo]', { name: 'f.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForSelector('#story .datetile.has3d', { timeout: 10000 });
+    await p.selectOption('#quality', '2');
+    const { buf } = await exportViaButton(p);
+    assert.deepEqual(pngSize(buf), { width: 2160, height: 3840 });
+    assert.ok(buf.length > 400_000, `a real picture, not an empty canvas: ${buf.length} bytes`);
+    assert.equal(await p.locator('#notice').isVisible(), false, 'no fallback notice: the high size worked');
+    // the file really is drawn at 2x: decode it and look at the bar (pale, opaque) and the title area (not empty)
+    const probe = await p.evaluate(async (b64) => {
+      const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+      const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+      const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+      return { size: [bmp.width, bmp.height], bar: Array.from(g.getImageData(1900, 3800, 1, 1).data), mid: Array.from(g.getImageData(1080, 1900, 1, 1).data) };
+    }, buf.toString('base64'));
+    assert.deepEqual(probe.size, [2160, 3840]);
+    assert.ok(probe.bar.slice(0, 3).every((v) => v > 190) && probe.bar[3] === 255, `the bar is at 2x coordinates: ${probe.bar}`);
+    assert.equal(probe.mid[3], 255, 'the photo fills the middle');
+  });
+});

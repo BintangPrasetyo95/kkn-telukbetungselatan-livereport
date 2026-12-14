@@ -91,6 +91,12 @@
       <p id="error" class="ed-error" role="alert" hidden></p>
       <p id="notice" class="ed-notice" role="status" hidden></p>
       <div class="ed-actions">
+        <label class="ed-field"><span>PNG size</span>
+          <select id="quality">
+            <option value="1" selected>Standard: 1080 x 1920 (what Instagram shows)</option>
+            <option value="2">High: 2160 x 3840 (sharper, a bigger file)</option>
+          </select>
+        </label>
         <button id="download" type="button" class="ed-btn">Download PNG</button>
         <button id="download-video" type="button" class="ed-btn" hidden>Download video</button>
         <button id="cancel-video" type="button" class="ed-btn ed-btn-quiet" hidden>Cancel</button>

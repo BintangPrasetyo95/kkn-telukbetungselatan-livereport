@@ -19,7 +19,7 @@ export const VIDEO_H = 1920;
 export const MAX_SECONDS = 60;
 
 const FPS = 30;
-const BITRATE = 8_000_000;
+const BITRATE = 12_000_000;   // Instagram re-encodes the upload, so a generous source keeps its second pass clean
 
 const CANDIDATES = [
   'video/mp4;codecs=avc1.640028,mp4a.40.2',
@@ -120,6 +120,8 @@ export async function recordVideo({ src, layers, blurRect = null, format, onProg
 
     /** @param {number} t the clip's own time, in seconds: it drives the floating */
     const draw = (t) => {
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';   // shrinking a 4K clip with the default filter looks jagged
       ctx.fillStyle = '#0B3D33';
       ctx.fillRect(0, 0, VIDEO_W, VIDEO_H);
       drawCover(ctx, video);

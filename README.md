@@ -12,6 +12,8 @@ It uses ES modules, so it must be served over `http://` or `https://`. Opening `
 npx serve .
 ```
 
+**Quality.** The **PNG size** menu next to the download button offers Standard (1080 x 1920, what Instagram shows) and High (2160 x 3840: sharper edges and text, a file about three times bigger and a slower export; if a device cannot make it, a standard PNG is saved instead). A video is always recorded at 1080 x 1920 and 12 Mbps, which is the most Instagram uses; it re-encodes uploads, so a clean source is what helps.
+
 Any static host works (`python -m http.server` too). Open the printed `http://localhost:3000` URL. Download PNG saves a file as usual.
 
 ### On a phone: use an HTTPS host
@@ -28,7 +30,7 @@ So for the team, put the folder on an HTTPS static host once and share the link.
 
 On the HTTPS page, Download PNG opens the share sheet (Save Image goes to Photos). If the browser blocks the sheet because the export took too long after the tap, the button changes to **Share / Save image**: tap it once more to share the image that was already made.
 
-The export library (`vendor/html-to-image.js`) and the fonts (`fonts/`: Inter, Bricolage Grotesque, Unbounded, Kaushan Script) are vendored, so the page makes no network calls at runtime.
+The export library (`vendor/html-to-image.js`) and the fonts (`fonts/`: Inter, Bricolage Grotesque, Unbounded, Kaushan Script) are vendored, so they need no network. The one exception is three.js, loaded from the jsDelivr CDN to draw the 3D calendar tile; if it cannot be reached, the flat CSS calendar is used and everything else works.
 
 ## Logos
 
