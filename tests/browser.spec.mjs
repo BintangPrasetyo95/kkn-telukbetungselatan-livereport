@@ -67,7 +67,7 @@ function textBoxes(p) {
 /** Text stays inside the Instagram safe zone. The holographic frame deliberately follows the reference
  * artwork instead (title at the top, info bar at the bottom), so only the canvas edges limit it. */
 function safeOk(layout, b) {
-  if (layout === 'frame') return b.left >= 40 && b.right <= 1040 && b.top >= -40 && b.bottom <= 1920;
+  if (layout === 'frame') return b.left >= 30 && b.right <= 1050 && b.top >= -40 && b.bottom <= 1920;   // margins scale with the frame's 0.75
   return b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580;
 }
 
@@ -290,7 +290,7 @@ test('frame: structure, constant texts and logos', async () => {
 
   const near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg}: ${a} vs ${b}`);
   const bar = await boxOf('.bar'); const tile = await boxOf('.datetile'); const pill = await boxOf('.logos');
-  near(bar.left, 0, 'bar left'); near(bar.right, 1080, 'bar right'); near(bar.top, 1730, 'bar top'); near(bar.bottom, 1920, 'bar bottom');
+  near(bar.left, 0, 'bar left'); near(bar.right, 1080, 'bar right'); near(bar.top, 1777.5, 'bar top (190px tall at 0.75, anchored to the bottom)'); near(bar.bottom, 1920, 'bar bottom');
   assert.ok(tile.top < bar.top && tile.bottom > bar.top && tile.bottom < bar.bottom, `date tile rises out of the bar ${JSON.stringify(tile)}`);
   assert.ok(Math.abs(pill.right - 1080) <= 1, 'logo pill is flush to the right edge');
   const brand = await boxOf('.brand');
@@ -450,10 +450,18 @@ test('editor: frame export keeps the logos, the stickers and the decor at 1080x1
     const fill = await logoChipFill(p, buf);
     for (const px of fill) assert.ok(px.every((v) => v > 225), `logo chip is white in the PNG: ${JSON.stringify(fill)}`);
     // lime pixels from the KKN sticker and the lime tag prove the SVG stickers made it into the PNG
-    const [brand, tag] = await pngRects(buf, [[60, 1470, 330, 150], [470, 142, 220, 60]]);
+    const where = await p.evaluate(() => {
+      const story = document.getElementById('story').getBoundingClientRect();
+      const k = 1080 / story.width;
+      const r = (q) => { const b = document.querySelector('#story ' + q).getBoundingClientRect(); return [(b.left - story.left) * k, (b.top - story.top) * k, b.width * k, b.height * k]; };
+      return { brand: r('.brand'), tag: r('.tag-lime') };
+    });
+    const brandRect = [Math.round(where.brand[0] + 20), Math.round(where.brand[1] + 38), 24, 50];   // the KKN sticker's lime face, left of its lettering
+    const tagRect = [Math.round(where.tag[0] + 30), Math.round(where.tag[1] + 8), Math.round(where.tag[2] - 60), Math.round(where.tag[3] - 20)];
+    const [brand, tag] = await pngRects(buf, [brandRect, tagRect]);
     const lime = (r) => { let n = 0; for (let i = 0; i < r.data.length; i += 4) if (r.data[i] > 150 && r.data[i + 1] > 220 && r.data[i + 2] < 140) n++; return n; };
-    assert.ok(lime(brand) > 3000, `KKN sticker is lime in the PNG: ${lime(brand)}`);
-    assert.ok(lime(tag) > 1500, `REPORT tag is lime in the PNG: ${lime(tag)}`);
+    assert.ok(lime(brand) > 0.5 * brandRect[2] * brandRect[3], `KKN sticker is lime in the PNG: ${lime(brand)}`);
+    assert.ok(lime(tag) > 0.08 * tagRect[2] * tagRect[3], `REPORT tag is lime in the PNG: ${lime(tag)}`);
   });
 });
 
@@ -493,7 +501,7 @@ async function logoChipFill(p, buf) {
     const k = 1080 / story.width;
     return [...document.querySelectorAll('#story .logo')].map((e) => {
       const b = e.getBoundingClientRect();
-      const px = g.getImageData(Math.round((b.left - story.left) * k + 8), Math.round(((b.top + b.bottom) / 2 - story.top) * k), 1, 1).data;
+      const px = g.getImageData(Math.round((b.left - story.left) * k + 3), Math.round(((b.top + b.bottom) / 2 - story.top) * k), 1, 1).data;
       return [px[0], px[1], px[2]];
     });
   }, { b64: buf.toString('base64') });
@@ -663,7 +671,8 @@ async function exportFrame(kind) {
   return out;
 }
 
-const HERO_X = 70;
+const K = 0.75;          // the frame layout is drawn at this scale (--k in css/story.css)
+const HERO_X = 70 * K;
 const OUT_DIR = new URL('./out/', import.meta.url);
 async function saveOut(name, buf) {
   const fs = await import('node:fs/promises');
@@ -679,12 +688,12 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
     const hero = boxes.hero;
     const rect = (b) => [Math.round(b.left), Math.round(b.top), Math.max(1, Math.round(b.width)), Math.max(1, Math.round(b.height))];
     const [titleArea, leftOfTitle, barBg, handle, place, brand] = await pngRects(buf, [
-      [HERO_X, Math.round(hero.top + 215), 940, Math.max(40, Math.round(hero.height - 255))], // the title lines
-      [2, 130, 60, 100],                                                                    // dish/scrim just left of the title
+      [Math.round(HERO_X), Math.round(hero.top + 215 * K), Math.round(940 * K), Math.max(40, Math.round(hero.height - 255 * K))], // the title lines
+      [2, 110, 45, 80],                                                                     // dish/scrim just left of the title
       [20, 1800, 60, 100],                                                                  // plain bar
       rect(boxes.handle),
       rect(boxes.place),
-      [Math.round(boxes.brand.left + 20), Math.round(boxes.brand.top + 40), 320, 120],      // the KKN sticker
+      [Math.round(boxes.brand.left + 20), Math.round(boxes.brand.top + 38), 24, 50],        // the KKN sticker's lime face, left of its lettering
     ]);
     const problems = [];
     const check = (ok, msg) => { if (!ok) problems.push(msg); };
@@ -733,7 +742,7 @@ test('frame export: the date tile is a 3D object drawn by three.js and carried i
   });
   assert.equal(state.src, 'data:image/png;base64,', 'the object is a PNG data URL, which the export can embed');
   assert.ok(state.natural[0] >= 900 && state.natural[1] >= 1100, `rendered at a sharp size: ${state.natural}`);
-  assert.ok(Math.abs(state.img.width - 340) < 1 && Math.abs(state.img.height - 400) < 1, 'the image is 340x400 canvas px');
+  assert.ok(Math.abs(state.img.width - 340 * K) < 1 && Math.abs(state.img.height - 400 * K) < 1, 'the image is 340x400, drawn at the frame scale');
   assert.ok(Math.abs((state.img.left + state.img.width / 2) - (state.tile.left + state.tile.width / 2)) < 1
     && Math.abs((state.img.top + state.img.height / 2) - (state.tile.top + state.tile.height / 2)) < 1, 'centred on the layout tile');
   assert.equal(state.centre, 255, 'the object is solid in the middle');
@@ -748,7 +757,7 @@ test('frame export: the date tile is a 3D object drawn by three.js and carried i
     const r = area.data[k]; const g = area.data[k + 1]; const b = area.data[k + 2];
     if (r > 225 && g > 210 && r - b > 12 && r - b < 110) cream++;   // pale warm: the lettering, a tone the black and white photo cannot make
   }
-  assert.ok(cream > 150, `cream lettering made it into the exported PNG: ${cream} px`);
+  assert.ok(cream > 80, `cream lettering made it into the exported PNG: ${cream} px`);
 });
 
 test('frame: when three.js cannot load, the flat calendar stays and the editor keeps working', async () => {

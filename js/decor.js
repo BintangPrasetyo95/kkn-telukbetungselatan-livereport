@@ -28,9 +28,9 @@ function defs() {
   const ramps = Object.entries(RAMPS).map(([id, stops]) => node('linearGradient', { id, x1: 0, y1: 0, x2: 1, y2: 1 },
     stops.map(([o, c]) => node('stop', { offset: o, 'stop-color': c }))));
   const dish = node('linearGradient', { id: 'lr-dish', x1: 0, y1: 0, x2: 1, y2: 1 }, [
-    node('stop', { offset: 0, 'stop-color': '#0B3D33', 'stop-opacity': 0.62 }),
-    node('stop', { offset: 0.65, 'stop-color': '#14806A', 'stop-opacity': 0.4 }),
-    node('stop', { offset: 1, 'stop-color': '#2FD6A4', 'stop-opacity': 0.22 }),
+    node('stop', { offset: 0, 'stop-color': '#0B3D33', 'stop-opacity': 0.76 }),
+    node('stop', { offset: 0.65, 'stop-color': '#14806A', 'stop-opacity': 0.54 }),
+    node('stop', { offset: 1, 'stop-color': '#2FD6A4', 'stop-opacity': 0.3 }),
   ]);
   const pearl = node('radialGradient', { id: 'lr-pearl', cx: 0.35, cy: 0.3, r: 0.8 }, [
     node('stop', { offset: 0, 'stop-color': '#FFFFFF' }),
@@ -132,17 +132,27 @@ function spiral(cx, cy, r, turns, w) {
   return tube(pts.join(' '), w, 'lr-holo-b');
 }
 
+/** The shape makers for the scaled cluster: each is shifted sideways so its centre keeps its place after the scale. */
+const shifted = Object.fromEntries(Object.entries({ cube, star, coin, blob, ring, pearl, spiral }).map(([name, make]) => [
+  name,
+  (cx, ...rest) => node('g', { transform: `translate(${(cx * (1 / K - 1)).toFixed(1)} 0)` }, [make(cx, ...rest)]),
+]));
+
 /**
  * The top cluster: different glass shapes (tubes, cubes, stars, blobs, coins, a spiral, a few rings and
  * pearls) piled behind the whole title block, covering about three quarters of that area.
  * @param {number} H height of that region
  */
 function topCluster(H) {
+  // The cluster is drawn in a space 1/K times larger and scaled down as a group, so the shapes shrink while the
+  // cluster still spans the whole width: swoosh x values are widened by 1/K, each shape's centre is shifted out.
+  const { cube, star, coin, blob, ring, pearl, spiral } = shifted;
+  const X = (x) => Math.round(x / K);
   const y = (f) => Math.round((1 - f) * H); // positions are mirrored top-to-bottom; the shapes themselves keep their lighting
   return [
     // long swooshes cross the block
-    tube(`M-60 ${y(0.26)} C180 ${y(-0.1)} 340 ${y(0.62)} 580 ${y(0.24)} S920 ${y(0.34)} 1140 ${y(0.02)}`, 56),
-    tube(`M-40 ${y(0.98)} C240 ${y(0.64)} 600 ${y(1.16)} 1120 ${y(0.7)}`, 46, 'lr-holo-b'),
+    tube(`M${X(-60)} ${y(0.26)} C${X(180)} ${y(-0.1)} ${X(340)} ${y(0.62)} ${X(580)} ${y(0.24)} S${X(920)} ${y(0.34)} ${X(1140)} ${y(0.02)}`, 56),
+    tube(`M${X(-40)} ${y(0.98)} C${X(240)} ${y(0.64)} ${X(600)} ${y(1.16)} ${X(1120)} ${y(0.7)}`, 46, 'lr-holo-b'),
     // HUGE: four giant shapes, cut by the edges, that fill most of the block
     cube(40, y(0.3), 300, 8),
     star(960, y(0.34), 300, -8, 'lr-holo-b'),
@@ -161,8 +171,11 @@ function topCluster(H) {
   ];
 }
 
+/** Everything in the frame layout is drawn at this scale (the same value as --k in css/story.css). */
+const K = 0.75;
+
 /** Height of the title block; nothing decorative reaches below it except the faded edge. */
-const TOP_ZONE = 420;
+const TOP_ZONE = Math.round(420 * K);
 
 /**
  * @param {number} [heroBottom] unused: the top zone has a fixed height (kept so callers need no change)
@@ -177,12 +190,13 @@ export function buildDecor(heroBottom = 520) {
   // The top block is a fixed zone (y 0..TOP_ZONE) so the photo always keeps the middle of the canvas:
   // the shapes are faded out at its lower edge instead of reaching into the photo.
   const H = TOP_ZONE;
-  const fade = node('mask', { id: 'lr-top-fade', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 1080, height: H + 80 }, [
-    node('rect', { x: 0, y: 0, width: 1080, height: H + 80, fill: 'url(#lr-fade)' }),
+  const fadeIn = Math.round(90 * K); const fadeOut = Math.round(80 * K);
+  const fade = node('mask', { id: 'lr-top-fade', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 1080, height: H + fadeOut }, [
+    node('rect', { x: 0, y: 0, width: 1080, height: H + fadeOut, fill: 'url(#lr-fade)' }),
   ]);
   const fadeGrad = node('linearGradient', { id: 'lr-fade', x1: 0, y1: 0, x2: 0, y2: 1 }, [
     node('stop', { offset: 0, 'stop-color': '#fff' }),
-    node('stop', { offset: (H - 90) / (H + 80), 'stop-color': '#fff' }),
+    node('stop', { offset: (H - fadeIn) / (H + fadeOut), 'stop-color': '#fff' }),
     node('stop', { offset: 1, 'stop-color': '#000' }),
   ]);
   // the dish sits OVER the cluster and tints it deep jade, so the white title keeps its contrast
@@ -197,12 +211,16 @@ export function buildDecor(heroBottom = 520) {
     defs(),
     fadeGrad,
     fade,
-    node('g', { mask: 'url(#lr-top-fade)' }, [...topCluster(H), dish]),
-    // bottom left: a diagonal bar
-    bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
-    // bottom right, partly behind the date tile: a ring and a pearl
-    pearl(1000, 1850, 66),
-    ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c'),
+    node('g', { mask: 'url(#lr-top-fade)' }, [node('g', { transform: `scale(${K})` }, topCluster(H / K)), dish]),
+    // bottom left: a diagonal bar (scaled about the bottom-left corner, like the sticker pile and the bar)
+    node('g', { transform: `translate(0 1920) scale(${K}) translate(0 -1920)` }, [
+      bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
+    ]),
+    // bottom right, partly behind the date tile: a ring and a pearl (scaled about the bottom-right corner)
+    node('g', { transform: `translate(1080 1920) scale(${K}) translate(-1080 -1920)` }, [
+      pearl(1000, 1850, 66),
+      ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c'),
+    ]),
   );
   return svg;
 }
