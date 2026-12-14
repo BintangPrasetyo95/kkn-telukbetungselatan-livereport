@@ -566,6 +566,29 @@
   background: var(--jade-deep);
 }
 
+/* 3D calendar (js/calendar3d.js): the slab image replaces the flat paint; the text above stays only as invisible,
+   still-laid-out HTML, so the layout, the tests and screen readers keep working */
+#story .datetile .dt-3d {
+  position: absolute;
+  left: -80px;     /* the image (340x400) is centred on the 190x250 tile; the tile's 5px border pushes the origin in */
+  top: -80px;
+  width: 340px;
+  height: 400px;
+  max-width: none;
+  pointer-events: none;
+}
+#story[data-layout="frame"] .datetile.has3d {
+  background: none;
+  border-color: transparent;
+  box-shadow: none;
+}
+#story .datetile.has3d::before, #story .datetile.has3d::after { display: none; }
+#story .datetile.has3d .dt-head, #story .datetile.has3d .dt-big, #story .datetile.has3d .dt-week {
+  color: transparent;
+  text-shadow: none;
+  background: none;
+}
+
 /* logos: a glass pill with two white round chips, flush to the right edge above the date tile */
 #story[data-layout="frame"] .logos {
   position: absolute;

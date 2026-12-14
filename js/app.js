@@ -1,6 +1,7 @@
 // Editor wiring: form -> Report -> renderStory, preview scaling, photo handling, PNG export.
 import { defaultReport } from './model.js';
 import { renderStory, logosSettled } from './render.js';
+import { calendarReady } from './calendar3d.js';
 
 const STORY_W = 1080;
 const STORY_H = 1920;
@@ -295,6 +296,7 @@ export async function exportPng(story) {
 
   // Logo chips stay hidden until their image loads; do not snapshot them half way (bounded wait).
   await logosSettled();
+  await Promise.race([calendarReady(), new Promise((r) => setTimeout(r, 5000))]); // the 3D calendar, if it is on its way
 
   const track = { host: null, urls: [] };
   try {

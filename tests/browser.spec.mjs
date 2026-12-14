@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { startServer } from './serve.mjs';
+import { routeThree } from './three-route.mjs';
 import { defaultReport } from '../js/model.js';
 
 const LONG_TITLE = 'Judul sangat panjang untuk menguji batas aman '.repeat(5).slice(0, 200);
@@ -34,6 +35,7 @@ before(async () => {
   server = await startServer();
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
+  await routeThree(page);   // three.js comes from a CDN link; tests answer it from node_modules
   await page.goto(server.url + '/');
   await page.waitForFunction(() => typeof window.__render === 'function');
   // These canvas-geometry tests measure the story in its own 1080x1920 coordinates.
@@ -703,20 +705,71 @@ for (const [kind, file] of [['photo', 'export-frame.png'], ['bright', 'export-fr
   });
 }
 
-test('frame export: the date tile is painted as a holographic calendar, not see-through', async () => {
-  const { buf, boxes } = await exportFrame('stripes');
-  const t = boxes.tile;
-  const inner = (b, m) => [Math.round(b.left + m), Math.round(b.top + m), Math.max(1, Math.round(b.width - 2 * m)), Math.max(1, Math.round(b.height - 2 * m))];
-  const [head, body, week] = await pngRects(buf, [
-    inner(boxes.head, 10),                                          // header band
-    [Math.round(t.left + 10), Math.round(t.top + 90), 14, 80],      // side of the page, beside the number
-    inner(boxes.week, 6),                                           // weekday pill
-  ]);
-  const hm = medianRgb(head); const wm = medianRgb(week);
-  assert.ok(hm[0] < 40 && hm[1] < 120, `header is deep jade in the PNG: ${JSON.stringify(hm)}`);
-  assert.ok(wm[0] < 60 && wm[1] < 120, `weekday pill is deep jade in the PNG: ${JSON.stringify(wm)}`);
-  // the page is a flat iridescent paint: the striped photo behind it must not show through
-  assert.ok(sharpness(body).mean < 3, `page is not see-through: ${sharpness(body).mean.toFixed(2)}`);
+test('frame export: the date tile is a 3D object drawn by three.js and carried into the PNG', async () => {
+  let state; let png;
+  const jpeg = await makeJpeg(1080, 1920, 'stripes');   // black and white only: any teal or cream in the tile came from the 3D image
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'f.jpg', mimeType: 'image/jpeg', buffer: jpeg });
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    await p.waitForSelector('#story .datetile.has3d img.dt-3d', { timeout: 15000 });
+    state = await p.evaluate(async () => {
+      const img = document.querySelector('#story .datetile img.dt-3d');
+      await img.decode();
+      const story = document.getElementById('story').getBoundingClientRect();
+      const k = 1080 / story.width;
+      const rect = (e) => { const r = e.getBoundingClientRect(); return { left: (r.left - story.left) * k, top: (r.top - story.top) * k, width: r.width * k, height: r.height * k }; };
+      const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const g = c.getContext('2d'); g.drawImage(img, 0, 0);
+      const alpha = (x, y) => g.getImageData(Math.round(x * c.width), Math.round(y * c.height), 1, 1).data[3];
+      return {
+        src: img.src.slice(0, 22), natural: [img.naturalWidth, img.naturalHeight], tile: rect(document.querySelector('#story .datetile')), img: rect(img),
+        centre: alpha(0.5, 0.5), corners: [alpha(0.02, 0.02), alpha(0.98, 0.02), alpha(0.02, 0.98), alpha(0.98, 0.98)],
+        text: [...document.querySelectorAll('#story .datetile > div')].map((d) => [d.textContent, getComputedStyle(d).color]),
+      };
+    });
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    ({ buf: png } = await exportViaButton(p, 40000));
+  });
+  assert.equal(state.src, 'data:image/png;base64,', 'the object is a PNG data URL, which the export can embed');
+  assert.ok(state.natural[0] >= 900 && state.natural[1] >= 1100, `rendered at a sharp size: ${state.natural}`);
+  assert.ok(Math.abs(state.img.width - 340) < 1 && Math.abs(state.img.height - 400) < 1, 'the image is 340x400 canvas px');
+  assert.ok(Math.abs((state.img.left + state.img.width / 2) - (state.tile.left + state.tile.width / 2)) < 1
+    && Math.abs((state.img.top + state.img.height / 2) - (state.tile.top + state.tile.height / 2)) < 1, 'centred on the layout tile');
+  assert.equal(state.centre, 255, 'the object is solid in the middle');
+  assert.deepEqual(state.corners, [0, 0, 0, 0], 'and transparent around it, so the photo shows');
+  assert.equal(state.text.length, 3, 'month/year, day and weekday stay in the DOM');
+  assert.ok(state.text.every((x) => x[0].length > 0 && /rgba\(0, 0, 0, 0\)|transparent/.test(x[1])), 'the HTML text is invisible; the image carries the text');
+  // the PNG: cream lettering (the day, month and year) is inside the tile area although the photo is black and white
+  const im = state.img;
+  const [area] = await pngRects(png, [[Math.round(im.left), Math.round(im.top), Math.round(im.width), Math.round(im.height)]]);
+  let cream = 0;
+  for (let k = 0; k < area.data.length; k += 4) {
+    const r = area.data[k]; const g = area.data[k + 1]; const b = area.data[k + 2];
+    if (r > 225 && g > 210 && r - b > 12 && r - b < 110) cream++;   // pale warm: the lettering, a tone the black and white photo cannot make
+  }
+  assert.ok(cream > 150, `cream lettering made it into the exported PNG: ${cream} px`);
+});
+
+test('frame: when three.js cannot load, the flat calendar stays and the editor keeps working', async () => {
+  const errors = [];
+  await withEditor({
+    setup: async (context, p) => {
+      p.on('pageerror', (e) => errors.push(String(e)));
+      await context.route('https://cdn.jsdelivr.net/**', (route) => route.abort());   // registered last, so it wins
+    },
+  }, async (p) => {
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3);
+    await p.waitForTimeout(1500);
+    assert.equal(await p.locator('#story .datetile.has3d').count(), 0, 'no 3D object');
+    assert.equal(await p.locator('#story .datetile .dt-3d').count(), 0, 'no image');
+    assert.notEqual(await p.locator('#story .dt-big').evaluate((e) => getComputedStyle(e).color), 'rgba(0, 0, 0, 0)', 'the flat calendar text is visible');
+    await p.fill('[name=title]', 'Tetap jalan tanpa three');
+    await p.waitForFunction(() => /three/i.test(document.querySelector('#story .hero-title')?.textContent || ''));
+    const { buf } = await exportViaButton(p, 40000);
+    assert.ok(buf.length > 10000, 'export still works');
+  });
+  assert.deepEqual(errors, []);
 });
 
 test('editor: an unreadable photo is dropped with a message and the file input is cleared', async () => {
@@ -823,6 +876,7 @@ const DESKTOP = { width: 1280, height: 900 };
 
 async function openEditor({ viewport = DESKTOP, setup, waitUntil = 'load', fixedTime, contextOptions = {} } = {}) {
   const context = await browser.newContext({ viewport, acceptDownloads: true, ...contextOptions });
+  await routeThree(context);
   const p = await context.newPage();
   if (fixedTime) await p.clock.setFixedTime(fixedTime);
   if (setup) await setup(context, p);

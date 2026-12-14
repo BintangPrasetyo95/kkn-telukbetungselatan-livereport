@@ -4,6 +4,7 @@ import { infoChips, cleanStats, dateParts, igHandle } from './model.js';
 import { buildDecor } from './decor.js';
 import { buildHeroTitle } from './hero.js';
 import { buildBrand } from './brand.js';
+import { calendarUrl, loadCalendar3d } from './calendar3d.js';
 
 /** Fixed brand tag (top row, or plate 1 in the frame layout); the editable program label lives in the card. */
 const TAG_TEXT = 'KKN TBS 2027';
@@ -213,7 +214,21 @@ function buildDateTile(date) {
   tile.appendChild(el('div', 'dt-head', `${parts.month} ${parts.year}`));
   tile.appendChild(el('div', 'dt-big', parts.dd));
   tile.appendChild(el('div', 'dt-week', parts.weekdayLong));
+  // The 3D slab (js/calendar3d.js) replaces the flat paint when it is ready; the text stays as invisible HTML on top.
+  const url = calendarUrl(parts);
+  if (url) upgradeCalendar(tile, url);
+  else loadCalendar3d(parts).then((u) => { if (u && tile.isConnected) upgradeCalendar(tile, u); });
   return tile;
+}
+
+function upgradeCalendar(tile, url) {
+  if (tile.classList.contains('has3d')) return;
+  const img = el('img', 'dt-3d');
+  img.alt = '';
+  img.setAttribute('aria-hidden', 'true');
+  img.src = url;
+  tile.prepend(img);
+  tile.classList.add('has3d');
 }
 
 /** Hero (script word, chrome title, lime tag), glass shapes, info stickers, KKN brand stickers, Instagram bar, date tile, logos. */
