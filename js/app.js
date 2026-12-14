@@ -143,7 +143,7 @@ async function coverPhoto(img, pad = 0, k = 1, box = [STORY_W, STORY_H]) {
  * @param {HTMLElement} root the off-screen story copy, attached to the document
  */
 function bakeLineClamps(root) {
-  for (const el of root.querySelectorAll('.title, .caption, .tile .label')) {
+  for (const el of root.querySelectorAll('.title, .caption, .tile .label, .doc-caption-text')) {
     const cs = getComputedStyle(el);
     const lines = Number.parseInt(cs.webkitLineClamp, 10);
     const lineHeight = Number.parseFloat(cs.lineHeight);
@@ -571,6 +571,8 @@ function init() {
   /** Exported image waiting for a fresh tap to be shared. Cleared by any edit. */
   let pending = null;
   let revision = 0;
+  /** What the Documentation layout last put in the message boxes, so leaving the layout takes exactly those away. */
+  let docsMessages = null;
 
   const showError = (message) => {
     errorBox.textContent = message;
@@ -592,6 +594,12 @@ function init() {
     revision++;
     if (pending) clearPending();
     const report = readForm(form, photoUrl, videoEl, photoUrls);
+    if (docsMessages && report.layout !== 'docs') {
+      // the photos-input messages do not apply to the other layouts; leave any other message alone
+      if (errorBox.textContent === docsMessages.error) showError('');
+      if (noticeBox.textContent === docsMessages.notice) showNotice('');
+      docsMessages = null;
+    }
     statsBox.hidden = report.layout !== 'stats';
     if (photoField) photoField.hidden = report.layout === 'docs';
     if (photosField) photosField.hidden = report.layout !== 'docs';
@@ -665,8 +673,11 @@ function init() {
       const chosen = Array.from(e.target.files || []);
       const images = chosen.filter((f) => !isVideoFile(f));
       photoUrls = images.slice(0, DOCS_MAX).map((f) => URL.createObjectURL(f));
-      showError(images.length < chosen.length ? 'Videos are not used in this layout. Choose photos (JPEG or PNG).' : '');
-      showNotice(images.length > DOCS_MAX ? `Only the first ${DOCS_MAX} photos are used.` : '');
+      const error = images.length < chosen.length ? 'Videos are not used in this layout. Choose photos (JPEG or PNG).' : '';
+      const notice = images.length > DOCS_MAX ? `Only the first ${DOCS_MAX} photos are used.` : '';
+      showError(error);
+      showNotice(notice);
+      docsMessages = { error, notice };
     }
     update();
   });
@@ -687,6 +698,7 @@ function init() {
       URL.revokeObjectURL(photoUrls[at]);
       photoUrls = photoUrls.filter((_, i) => i !== at);
       showError('A photo could not be read and was left out. Try a JPEG or PNG.');
+      docsMessages = { error: errorBox.textContent, notice: docsMessages?.notice ?? '' };
       update();
       return;
     }
