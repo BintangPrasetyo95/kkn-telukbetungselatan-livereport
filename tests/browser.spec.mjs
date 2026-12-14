@@ -322,6 +322,53 @@ test('frame: text stays on the canvas and nothing overlaps, with worst-case cont
   }
 });
 
+test('frame: three long orange cloth strips run behind the green assets and off the canvas', async () => {
+  await render({ ...worst('frame'), photoUrl: PIXEL });
+  const read = () => page.evaluate(() => {
+    const story = document.querySelector('#story').getBoundingClientRect();
+    const s = 1080 / story.width;
+    const svg = document.querySelector('#story .decor');
+    const kids = [...svg.children];
+    const clothes = [...svg.querySelectorAll('g.cloth')].map((g) => {
+      const r = g.getBoundingClientRect();
+      const wrap = g.parentElement === svg ? g : g.parentElement; // the top strips sit in one wrapper
+      return {
+        from: g.dataset.from.split(',').map(Number), to: g.dataset.to.split(',').map(Number),
+        top: (r.top - story.top) * s, bottom: (r.bottom - story.top) * s, polygons: g.children.length,
+        order: kids.indexOf(wrap), orange: /rgb\((2[0-3]\d|1[6-9]\d),(1[0-6]\d|[5-9]\d),\d+\)/.test(g.innerHTML),
+      };
+    });
+    const cluster = kids.findIndex((n) => n.getAttribute('mask') === 'url(#lr-top-fade)');
+    const bar = kids.findIndex((n) => n.tagName === 'g' && !n.classList.contains('cloth') && n.querySelector(':scope > polyline')); // the glass bar bottom left
+    const hero = document.querySelector('#story .hero');
+    const decorBeforeText = !!(svg.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING);
+    return { clothes, cluster, bar, decorBeforeText, html: svg.innerHTML };
+  });
+  const first = await read();
+  assert.equal(first.clothes.length, 3, 'two strips on top and one below');
+  const outside = ([x, y]) => x < 0 || x > 1080 || y < 0 || y > 1920;
+  const edge = ([x, y]) => (x < 0 ? 'left' : x > 1080 ? 'right' : y < 0 ? 'top' : 'bottom');
+  const routes = first.clothes.map((c) => {
+    assert.ok(outside(c.from) && outside(c.to), `both ends leave the canvas: ${JSON.stringify([c.from, c.to])}`);
+    assert.ok(c.polygons >= 200, `drawn from many shaded quads: ${c.polygons}`);
+    assert.ok(c.orange, 'the cloth is orange');
+    return `${edge(c.from)}>${edge(c.to)}`;
+  });
+  assert.equal(new Set(routes).size, 3, `three different routes: ${routes}`);
+  const top = first.clothes.filter((c) => c.bottom < 700);
+  const low = first.clothes.filter((c) => c.top > 1000);
+  assert.equal(top.length, 2, 'two strips in the top block');
+  assert.equal(low.length, 1, 'one strip in the lower part');
+  for (const c of top) assert.ok(c.bottom <= 345, `a top strip stays in the top block: ${c.bottom}`);
+  assert.ok(low[0].top >= 1380 && low[0].bottom <= 1760, `the lower strip stays between the chips and the bar: ${low[0].top}..${low[0].bottom}`);
+  // paint order: the cloth is under the green top cluster, and the whole decor is under the text
+  for (const c of top) assert.ok(c.order < first.cluster, 'top cloth is drawn before (behind) the green cluster');
+  assert.ok(low[0].order < first.bar, 'the lower cloth is drawn before (behind) the bottom shapes');
+  assert.ok(first.decorBeforeText, 'the decor is under the title text');
+  await render({ ...worst('frame'), photoUrl: PIXEL });
+  assert.equal((await read()).html, first.html, 'the same seed draws the same strips');
+});
+
 test('frame: empty fields leave out their parts, no undefined/null', async () => {
   await render(frameReport({ title: '', caption: '', location: '', time: '', dayNo: null, date: '', program: '', instagram: '' }));
   for (const sel of ['.infos', '.datetile', '.title-line', '.ig-mark']) assert.equal(await page.locator('#story ' + sel).count(), 0, sel);

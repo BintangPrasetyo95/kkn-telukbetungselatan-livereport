@@ -132,6 +132,158 @@ function spiral(cx, cy, r, turns, w) {
   return tube(pts.join(' '), w, 'lr-holo-b');
 }
 
+/** Small seeded random generator (mulberry32): the same seed always draws the same ribbons. */
+function seededRandom(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Orange paper-ribbon colours (from the Ribbon Strip Generator): the lit face and the back of the strip.
+const CLOTH_BASE = [0xE8, 0x89, 0x1A];
+const CLOTH_BACK = [0xC4, 0x69, 0x1A];
+
+const mixRgb = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const smooth01 = (a, b, x) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+/** Shade ramp: shadow -> colour -> highlight, k in 0..1. */
+function clothRamp(k, base) {
+  const shadow = mixRgb(base, [42, 12, 0], 0.72);
+  const high = mixRgb(base, [255, 227, 176], 0.42);
+  return k < 0.55 ? mixRgb(shadow, base, k / 0.55) : mixRgb(base, high, (k - 0.55) / 0.45);
+}
+/** Binomial smoothing; the end points stay where they are. */
+function blurSeries(arr, passes) {
+  let a = arr;
+  for (let p = 0; p < passes; p++) {
+    const b = a.slice();
+    for (let i = 1; i < a.length - 1; i++) b[i] = Array.isArray(a[i]) ? a[i].map((v, c) => (a[i - 1][c] + 2 * v + a[i + 1][c]) / 4) : (a[i - 1] + 2 * a[i] + a[i + 1]) / 4;
+    a = b;
+  }
+  return a;
+}
+/** n+1 points spaced evenly along the polyline's length. */
+function resample(pts, n) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  const total = cum[cum.length - 1]; const out = []; let j = 0;
+  for (let k = 0; k <= n; k++) {
+    const d = (total * k) / n;
+    while (j < cum.length - 2 && cum[j + 1] < d) j++;
+    const seg = cum[j + 1] - cum[j] || 1e-9; const u = Math.max(0, Math.min(1, (d - cum[j]) / seg));
+    out.push([pts[j][0] + (pts[j + 1][0] - pts[j][0]) * u, pts[j][1] + (pts[j + 1][1] - pts[j][1]) * u]);
+  }
+  return out;
+}
+/** A smooth curve through the control points (Catmull-Rom). */
+function throughPoints(ctrl, per = 16) {
+  const p = [ctrl[0], ...ctrl, ctrl[ctrl.length - 1]]; const out = [];
+  for (let i = 1; i < p.length - 2; i++) {
+    for (let s = 0; s < per; s++) {
+      const t = s / per; const t2 = t * t; const t3 = t2 * t;
+      out.push([0, 1].map((c) => 0.5 * ((2 * p[i][c]) + (-p[i - 1][c] + p[i + 1][c]) * t + (2 * p[i - 1][c] - 5 * p[i][c] + 4 * p[i + 1][c] - p[i + 2][c]) * t2 + (-p[i - 1][c] + 3 * p[i][c] - 3 * p[i + 1][c] + p[i + 2][c]) * t3)));
+    }
+  }
+  out.push(ctrl[ctrl.length - 1]);
+  return out;
+}
+
+/**
+ * A long strip of orange cloth that follows the given path, drawn the way the Ribbon Strip Generator draws a
+ * hand-drawn line: the path is lifted into 3D (depth follows the sideways speed, like a helix), the strip's width
+ * vector turns as it goes, and the strip is cut into quads that are sorted by depth and shaded by a light. The back
+ * face is the darker orange. The path may start and end off the canvas, so the cloth runs in from one edge and out
+ * through another.
+ * @param {number[][]} ctrl control points in canvas px (y down)
+ * @param {() => number} rnd
+ * @param {number} width strip width in px
+ * @returns {SVGElement}
+ */
+function clothAlong(ctrl, rnd, width) {
+  const TAU = Math.PI * 2; const D = Math.PI / 180;
+  const N = 240;
+  const u = (a, b) => a + (b - a) * rnd();
+  const pitch = u(0.35, 0.8);
+  const twist = u(-0.25, 0.25);
+  const reach = u(70, 110); // how far the cloth swings in depth per bend
+  const flat = blurSeries(resample(throughPoints(ctrl), N), 6);
+  const xy = flat.map(([x, y]) => [x, -y]); // y up, as in the generator
+  const len = xy.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - xy[i - 1][0], p[1] - xy[i - 1][1]) : 0), 0);
+  const ds = len / N;
+  let z = xy.map((p, i) => { const i0 = Math.max(0, i - 1); const i1 = Math.min(N, i + 1); return (-reach * (xy[i1][0] - xy[i0][0])) / ((i1 - i0) * ds); });
+  z = blurSeries(z, 14);
+  const pos = xy.map((p, i) => [p[0], p[1], z[i]]);
+  const T = []; const H = []; let prevH = [1, 0, 0];
+  for (let i = 0; i <= N; i++) {
+    const i0 = Math.max(0, i - 1); const i1 = Math.min(N, i + 1);
+    let t = [pos[i1][0] - pos[i0][0], pos[i1][1] - pos[i0][1], pos[i1][2] - pos[i0][2]];
+    const tl = Math.hypot(t[0], t[1], t[2]) || 1e-9; t = [t[0] / tl, t[1] / tl, t[2] / tl]; T.push(t);
+    let h = [t[2], 0, -t[0]]; const hl = Math.hypot(h[0], h[2]);
+    h = hl < 0.15 ? prevH : [h[0] / hl, 0, h[2] / hl]; prevH = h; H.push(h);
+  }
+  const half = width / 2;
+  const side = (i, sign) => {
+    const phi = pitch + twist * TAU * (i / N); const cp = Math.cos(phi); const sp = Math.sin(phi);
+    let w = [sp * H[i][0], cp, sp * H[i][2]];
+    const d = w[0] * T[i][0] + w[1] * T[i][1] + w[2] * T[i][2]; w = [w[0] - d * T[i][0], w[1] - d * T[i][1], w[2] - d * T[i][2]];
+    const wl = Math.hypot(w[0], w[1], w[2]) || 1e-9;
+    return [pos[i][0] + (sign * half * w[0]) / wl, pos[i][1] + (sign * half * w[1]) / wl, pos[i][2] + (sign * half * w[2]) / wl];
+  };
+  const L = []; const R = [];
+  for (let i = 0; i <= N; i++) { L.push(side(i, -1)); R.push(side(i, 1)); }
+  const az = -35 * D; const el = 40 * D;
+  const light = [Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)];
+  const quads = []; const facing = []; const lit = [];
+  for (let i = 0; i < N; i++) {
+    const A = L[i]; const B = L[i + 1]; const C = R[i + 1]; const E = R[i];
+    const a = [B[0] - A[0], B[1] - A[1], B[2] - A[2]]; const b = [E[0] - A[0], E[1] - A[1], E[2] - A[2]];
+    let n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const nl = Math.hypot(n[0], n[1], n[2]) || 1e-9; n = [n[0] / nl, n[1] / nl, n[2] / nl];
+    facing.push(n[2]);
+    if (n[2] < 0) n = [-n[0], -n[1], -n[2]];
+    const lam = Math.max(0, n[0] * light[0] + n[1] * light[1] + n[2] * light[2]);
+    lit.push(Math.max(0, Math.min(1, 0.5 + (0.26 + 0.74 * lam - 0.5) * 1.1)));
+    quads.push({ d: (A[2] + B[2] + C[2] + E[2]) / 4, pts: [A, B, C, E] });
+  }
+  const face = blurSeries(facing, 3); const shade = blurSeries(lit, 2);
+  quads.forEach((q, i) => { q.c = mixRgb(clothRamp(shade[i], CLOTH_BACK), clothRamp(shade[i], CLOTH_BASE), smooth01(-0.12, 0.12, face[i])); });
+  quads.sort((p, q) => p.d - q.d);
+  const g = node('g', { class: 'cloth', 'data-from': ctrl[0].join(','), 'data-to': ctrl[ctrl.length - 1].join(',') });
+  for (const q of quads) {
+    const color = `rgb(${q.c.map((v) => Math.round(v)).join(',')})`;
+    g.appendChild(node('polygon', {
+      points: q.pts.map((p) => `${p[0].toFixed(1)},${(-p[1]).toFixed(1)}`).join(' '),
+      fill: color, stroke: color, 'stroke-width': 0.9, 'stroke-linejoin': 'round',
+    }));
+  }
+  return g;
+}
+
+/**
+ * The three orange cloth strips, all long and all running off the canvas at both ends, each in a different
+ * direction. Two travel through the top block and one along the lower part. They are drawn BEHIND the green glass
+ * shapes (and the HTML text and stickers sit on top of the whole decor), so the orange only shows in the gaps.
+ *  - top A: in from the left edge, along under the title, then up on its right and out through the top edge
+ *  - top B: in from the top edge, down the right side, round and back up and out through the right edge
+ *  - bottom: in from the left edge just above the bar, along to the right, then up and out through the right edge
+ * The seed only changes the twist, the swing and a little jitter on the control points.
+ * @param {number} seed
+ * @returns {{top: SVGElement[], bottom: SVGElement}}
+ */
+function clothStrips(seed) {
+  const rnd = seededRandom(seed);
+  const j = (v, a = 14) => Math.round(v + (rnd() - 0.5) * 2 * a);
+  const top = [
+    clothAlong([[-80, j(262)], [j(140), j(292)], [j(400), j(286)], [j(650), j(262)], [j(770), j(176)], [j(748), j(60)], [j(800), -80]], rnd, 40),
+    clothAlong([[j(850), -80], [j(884), j(80)], [j(912), j(210)], [j(976), j(274)], [j(1050), j(196)], [j(1010), j(96)], [1160, j(34)]], rnd, 38),
+  ];
+  const bottom = clothAlong([[-80, j(1712)], [j(220), j(1722)], [j(520), j(1706)], [j(770), j(1694)], [j(870), j(1600)], [j(960), j(1498)], [1160, j(1436)]], rnd, 40);
+  return { top, bottom };
+}
+
 /** The shape makers for the scaled cluster: each is shifted sideways so its centre keeps its place after the scale. */
 const shifted = Object.fromEntries(Object.entries({ cube, star, coin, blob, ring, pearl, spiral }).map(([name, make]) => [
   name,
@@ -171,6 +323,9 @@ function topCluster(H) {
   ];
 }
 
+/** The default ribbon seed: the same ribbons every time unless the user shuffles them. */
+export const DEFAULT_SEED = 7;
+
 /** The top block (title, REPORT tag and the shapes behind them) is drawn at this scale (the same value as --k in css/story.css). */
 const K = 0.75;
 
@@ -181,7 +336,8 @@ const TOP_ZONE = Math.round(420 * K);
  * @param {number} [heroBottom] unused: the top zone has a fixed height (kept so callers need no change)
  * @returns {SVGSVGElement} 1080x1920 decor layer: no pointer events, hidden from assistive tech
  */
-export function buildDecor(heroBottom = 520) {
+export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
+  const cloth = clothStrips(seed);
   const svg = /** @type {SVGSVGElement} */ (node('svg', {
     viewBox: '0 0 1080 1920', width: 1080, height: 1920, class: 'decor', 'aria-hidden': 'true', focusable: 'false',
   }));
@@ -199,11 +355,31 @@ export function buildDecor(heroBottom = 520) {
     node('stop', { offset: (H - fadeIn) / (H + fadeOut), 'stop-color': '#fff' }),
     node('stop', { offset: 1, 'stop-color': '#000' }),
   ]);
+  // the cloth under the top block has its own, lower fade: it stays vivid until y 300 and melts into the photo by 345
+  const clothFade = node('linearGradient', { id: 'lr-cloth-fade', x1: 0, y1: 0, x2: 0, y2: 1 }, [
+    node('stop', { offset: 0, 'stop-color': '#fff' }),
+    node('stop', { offset: 300 / 345, 'stop-color': '#fff' }),
+    node('stop', { offset: 1, 'stop-color': '#000' }),
+  ]);
+  const clothMask = node('mask', { id: 'lr-cloth-mask', maskUnits: 'userSpaceOnUse', x: -100, y: -100, width: 1300, height: 445 }, [
+    node('rect', { x: -100, y: -100, width: 1300, height: 100 + 345, fill: 'url(#lr-cloth-fade)', transform: 'translate(0 0)' }),
+  ]);
+  // the dish tint only has to protect the title, so it thins out to the right of it and lets the cloth show
+  const dishSide = node('linearGradient', { id: 'lr-dish-side', x1: 0, y1: 0, x2: 1, y2: 0 }, [
+    node('stop', { offset: 0, 'stop-color': '#fff' }),
+    node('stop', { offset: 700 / 1080, 'stop-color': '#fff' }),
+    node('stop', { offset: 880 / 1080, 'stop-color': '#555' }),
+    node('stop', { offset: 1, 'stop-color': '#555' }),
+  ]);
+  const dishMask = node('mask', { id: 'lr-dish-mask', maskUnits: 'userSpaceOnUse', x: -400, y: -100, width: 1500, height: 500 }, [
+    node('rect', { x: 0, y: -100, width: 1080, height: 500, fill: 'url(#lr-dish-side)' }),
+  ]);
   // the dish sits OVER the cluster and tints it deep jade, so the white title keeps its contrast
   const dishR = Math.round(H / 2);
   const dishY = H - dishR;
   const dish = node('g', {}, [
-    node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'url(#lr-dish)', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2.5 }),
+    node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'url(#lr-dish)', mask: 'url(#lr-dish-mask)' }),
+    node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2.5 }),
     node('ellipse', { cx: 330, cy: dishY, rx: 610, ry: dishR - 48, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.22, 'stroke-width': 2 }),
   ]);
 
@@ -211,7 +387,14 @@ export function buildDecor(heroBottom = 520) {
     defs(),
     fadeGrad,
     fade,
+    clothFade,
+    clothMask,
+    dishSide,
+    dishMask,
+    node('g', { mask: 'url(#lr-cloth-mask)' }, cloth.top),
     node('g', { mask: 'url(#lr-top-fade)' }, [node('g', { transform: `scale(${K})` }, topCluster(H / K)), dish]),
+    // the orange cloth along the lower part runs behind the bottom shapes
+    cloth.bottom,
     // bottom left: a diagonal bar (full size: only the top block is scaled)
     bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
     // bottom right, partly behind the date tile: a ring and a pearl
