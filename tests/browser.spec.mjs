@@ -1444,12 +1444,22 @@ test('export: clamped text is ellipsized in the copy handed to html-to-image', a
 // ---------- video: a clip behind the Frame layout, exported with the template on top ----------
 
 /** A short WebM made inside a throwaway page (the bundled Chromium has no H.264): orange, with a white box moving across. */
-async function makeClip(seconds = 2) {
-  const b64 = await page.evaluate(async (secs) => {
+async function makeClip(seconds = 2, { sound = false } = {}) {
+  const b64 = await page.evaluate(async ({ secs, sound }) => {
     const c = document.createElement('canvas');
     c.width = 360; c.height = 640;
     const g = c.getContext('2d');
-    const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm;codecs=vp8' });
+    const stream = c.captureStream(30);
+    let actx = null;
+    if (sound) {   // a steady tone, so the clip has an Opus track
+      actx = new AudioContext();
+      await actx.resume();
+      const osc = actx.createOscillator();
+      const dest = actx.createMediaStreamDestination();
+      osc.connect(dest); osc.start();
+      for (const tr of dest.stream.getAudioTracks()) stream.addTrack(tr);
+    }
+    const rec = new MediaRecorder(stream, { mimeType: sound ? 'video/webm;codecs=vp8,opus' : 'video/webm;codecs=vp8' });
     const chunks = [];
     rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
     const done = new Promise((r) => { rec.onstop = r; });
@@ -1468,8 +1478,9 @@ async function makeClip(seconds = 2) {
     const buf = new Uint8Array(await new Blob(chunks, { type: 'video/webm' }).arrayBuffer());
     let s = '';
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    actx?.close();
     return btoa(s);
-  }, seconds);
+  }, { secs: seconds, sound });
   return Buffer.from(b64, 'base64');
 }
 
@@ -1538,21 +1549,77 @@ test('video: the overlay PNG is the template on a transparent canvas', async () 
   });
 });
 
-test('video: export records the clip with the template on top', async () => {
+/** Decodes a finished video in the page and measures it: size, length, the clip's colour, the bar, and what moved between two frames. */
+const analyseVideo = (p, bytes, mime) => p.evaluate(async ({ b64, mime }) => {
+    const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: mime });
+    const v = document.createElement('video');
+    v.muted = true; v.src = URL.createObjectURL(blob);
+    await new Promise((r) => { v.onloadedmetadata = r; });
+    if (!Number.isFinite(v.duration)) {   // MediaRecorder files carry no duration until the end is found
+      v.currentTime = 1e7;
+      await new Promise((r) => { v.ontimeupdate = () => { v.ontimeupdate = null; r(); }; });
+    }
+    const duration = v.duration;
+    v.currentTime = 0.8;
+    await new Promise((r) => { v.onseeked = r; });
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+    const g = c.getContext('2d'); g.drawImage(v, 0, 0);
+    const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data).slice(0, 3);
+    // a second frame, a good while later: what floats has moved, what is meant to be still has not
+    v.currentTime = Math.min(1.6, duration - 0.3);
+    await new Promise((r) => { v.onseeked = r; });
+    const c2 = document.createElement('canvas'); c2.width = v.videoWidth; c2.height = v.videoHeight;
+    const g2 = c2.getContext('2d'); g2.drawImage(v, 0, 0);
+    const diff = (x, y, w, h) => {
+      const a = g.getImageData(x, y, w, h).data; const b = g2.getImageData(x, y, w, h).data; let n = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++;
+      return n;
+    };
+    return {
+      duration, size: [v.videoWidth, v.videoHeight], clip: at(120, 1000), bar: at(950, 1900), clip2: at(980, 1000),
+      moved: { kkn: diff(60, 1400, 340, 150), tile: diff(810, 1600, 170, 200), logos: diff(830, 1400, 200, 90) },
+      still: { bar: diff(0, 1775, 760, 120), title: diff(60, 160, 600, 90) },
+    };
+}, { b64: bytes.toString('base64'), mime });
+
+/** The shared assertions of an exported video. */
+function assertExportedVideo(out) {
+  assert.deepEqual(out.size, [1080, 1920]);
+  assert.ok(Math.abs(out.duration - 2) < 0.8, `about as long as the clip: ${out.duration}`);
+  const near = (a, b, tol, msg) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= tol), `${msg}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+  near(out.clip, [232, 160, 16], 40, 'the clip shows in the middle');
+  near(out.clip2, [232, 160, 16], 40, 'and across it');
+  assert.ok(out.bar.every((v) => v > 190), `the template bar is on top: ${JSON.stringify(out.bar)}`);
+  // the assets float in the video too (the clip itself is a flat colour here, so any change is the template moving)
+  assert.ok(out.moved.tile > 300, `the date tile moved between two frames: ${JSON.stringify(out.moved)}`);
+  assert.ok(out.moved.kkn > 30, `the KKN sticker moved: ${JSON.stringify(out.moved)}`);
+  assert.ok(out.moved.logos > 30, `the logo pill moved: ${JSON.stringify(out.moved)}`);
+  assert.ok(out.still.bar < 200, `the Instagram bar stays put: ${JSON.stringify(out.still)}`);
+  assert.ok(out.still.title < 200, `the title stays steady: ${JSON.stringify(out.still)}`);
+}
+
+/** Puts a clip in the editor and waits until the export can start. */
+async function loadClip(p, clip) {
+  await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
+  await p.waitForFunction(() => document.querySelector('#story .bg video')?.readyState >= 2, null, { timeout: 15000 });
+  await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+    && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+}
+
+test('video: export records the clip with the template on top (real-time path)', async () => {
   const clip = await makeClip(2);
   await withEditor({
     setup: async (context) => {
-      // the bundled Chromium cannot record MP4: make that the same everywhere so the result can be decoded here
+      // no WebCodecs: the real-time recording is the only way, and the log must say so. The bundled Chromium cannot
+      // record MP4 either way: make that the same everywhere so the result can be decoded here
       await context.addInitScript(() => {
+        delete window.VideoEncoder;
         const orig = MediaRecorder.isTypeSupported.bind(MediaRecorder);
         MediaRecorder.isTypeSupported = (m) => !m.startsWith('video/mp4') && orig(m);
       });
     },
   }, async (p) => {
-    await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
-    await p.waitForFunction(() => document.querySelector('#story .bg video')?.readyState >= 2, null, { timeout: 15000 });
-    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
-      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    await loadClip(p, clip);
     const [download] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#download-video')]);
     assert.match(download.suggestedFilename(), /^live-report-\d{8}-\d{4}\.webm$/);
     const fs = await import('node:fs/promises');
@@ -1561,50 +1628,128 @@ test('video: export records the clip with the template on top', async () => {
     assert.match(await p.locator('#notice').textContent(), /saved/i);
     assert.equal(await p.locator('#download-video').isDisabled(), false, 'the buttons come back');
     assert.equal(await p.locator('#cancel-video').isVisible(), false);
+    const log = await p.evaluate(() => document.getElementById('diag-log').textContent);
+    assert.match(log, /fast way \(WebCodecs\): not available, this browser has no WebCodecs/, 'the log says why the fast way was skipped');
+    assert.match(log, /recording finished/, 'and that the real-time recording ran');
+    assertExportedVideo(await analyseVideo(p, bytes, 'video/webm'));
+  });
+});
 
-    const out = await p.evaluate(async (b64) => {
-      const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'video/webm' });
-      const v = document.createElement('video');
-      v.muted = true; v.src = URL.createObjectURL(blob);
-      await new Promise((r) => { v.onloadedmetadata = r; });
-      if (!Number.isFinite(v.duration)) {   // MediaRecorder files carry no duration until the end is found
-        v.currentTime = 1e7;
-        await new Promise((r) => { v.ontimeupdate = () => { v.ontimeupdate = null; r(); }; });
-      }
-      const duration = v.duration;
-      v.currentTime = 0.8;
-      await new Promise((r) => { v.onseeked = r; });
-      const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
-      const g = c.getContext('2d'); g.drawImage(v, 0, 0);
-      const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data).slice(0, 3);
-      // a second frame, a good while later: what floats has moved, what is meant to be still has not
-      v.currentTime = Math.min(1.6, duration - 0.3);
-      await new Promise((r) => { v.onseeked = r; });
-      const c2 = document.createElement('canvas'); c2.width = v.videoWidth; c2.height = v.videoHeight;
-      const g2 = c2.getContext('2d'); g2.drawImage(v, 0, 0);
-      const diff = (x, y, w, h) => {
-        const a = g.getImageData(x, y, w, h).data; const b = g2.getImageData(x, y, w, h).data; let n = 0;
-        for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++;
-        return n;
-      };
-      return {
-        duration, size: [v.videoWidth, v.videoHeight], clip: at(120, 1000), bar: at(950, 1900), clip2: at(980, 1000),
-        moved: { kkn: diff(60, 1400, 340, 150), tile: diff(810, 1600, 170, 200), logos: diff(830, 1400, 200, 90) },
-        still: { bar: diff(0, 1775, 760, 120), title: diff(60, 160, 600, 90) },
-      };
-    }, bytes.toString('base64'));
-    assert.deepEqual(out.size, [1080, 1920]);
-    assert.ok(Math.abs(out.duration - 2) < 0.8, `about as long as the clip: ${out.duration}`);
-    const near = (a, b, tol, msg) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= tol), `${msg}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
-    near(out.clip, [232, 160, 16], 40, 'the clip shows in the middle');
-    near(out.clip2, [232, 160, 16], 40, 'and across it');
-    assert.ok(out.bar.every((v) => v > 190), `the template bar is on top: ${JSON.stringify(out.bar)}`);
-    // the assets float in the video too (the clip itself is a flat colour here, so any change is the template moving)
-    assert.ok(out.moved.tile > 300, `the date tile moved between two frames: ${JSON.stringify(out.moved)}`);
-    assert.ok(out.moved.kkn > 30, `the KKN sticker moved: ${JSON.stringify(out.moved)}`);
-    assert.ok(out.moved.logos > 30, `the logo pill moved: ${JSON.stringify(out.moved)}`);
-    assert.ok(out.still.bar < 200, `the Instagram bar stays put: ${JSON.stringify(out.still)}`);
-    assert.ok(out.still.title < 200, `the title stays steady: ${JSON.stringify(out.still)}`);
+test('video: the fast way (WebCodecs) makes an MP4 with the template on top, and logs every stage', async () => {
+  const clip = await makeClip(2);
+  await withEditor({}, async (p) => {
+    await loadClip(p, clip);
+    const [download] = await Promise.all([p.waitForEvent('download', { timeout: 90000 }), p.click('#download-video')]);
+    assert.match(download.suggestedFilename(), /^live-report-\d{8}-\d{4}\.mp4$/, 'an MP4, which Instagram takes');
+    const fs = await import('node:fs/promises');
+    const bytes = await fs.readFile(await download.path());
+    assert.ok(bytes.length > 20000, `a real file: ${bytes.length} bytes`);
+    assert.equal(bytes.subarray(4, 8).toString('latin1'), 'ftyp', 'it is an MP4 file');
+    assert.ok(bytes.indexOf('moov') > 0 && bytes.indexOf('moov') < bytes.indexOf('mdat'), 'the index comes first (fast start)');
+    assert.match(await p.locator('#notice').textContent(), /saved/i);
+    const log = await p.evaluate(() => document.getElementById('diag-log').textContent);
+    for (const stage of [/fast way \(WebCodecs\): available/, /layer 1\//, /all \d+ layers ready/, /can encode avc/, /output: MP4/, /first frame arrived/, /converting finished: \d+ frames/, /saved live-report/]) {
+      assert.match(log, stage, `the log has: ${stage}`);
+    }
+    assert.doesNotMatch(log, /real-time recording started|recording started/, 'the real-time path was not needed');
+    assertExportedVideo(await analyseVideo(p, bytes, 'video/mp4'));
+  });
+});
+
+test('video: real-time recording that stops getting frames gives up with the reason instead of freezing', async () => {
+  const clip = await makeClip(4);
+  await withEditor({
+    setup: async (context) => {
+      await context.addInitScript(() => {
+        delete window.VideoEncoder;   // the real-time path
+        // the browser "throttles" the hidden recording video: it plays a moment, then is paused and refuses to resume
+        const play = HTMLMediaElement.prototype.play;
+        HTMLMediaElement.prototype.play = function () {
+          if (this.parentElement !== document.body) return play.call(this);   // the preview in the story plays as usual
+          if (this.__stuck) return Promise.resolve();
+          setTimeout(() => { this.__stuck = true; this.pause(); }, 700);
+          return play.call(this);
+        };
+      });
+    },
+  }, async (p) => {
+    await loadClip(p, clip);
+    await p.click('#download-video');
+    await p.waitForFunction(() => document.getElementById('error')?.hidden === false, null, { timeout: 40000 });
+    const text = await p.locator('#error').textContent();
+    assert.match(text, /Video export failed: The clip stopped advancing at [\d.]+ s of [\d.]+ s/, 'the message says where it stopped');
+    assert.match(text, /paused: true/, 'and what the video was doing');
+    const log = await p.evaluate(() => document.getElementById('diag-log').textContent);
+    assert.match(log, /event: pause/, 'the pause event is in the log');
+    assert.match(log, /no progress for a moment: asking the browser to resume playback/, 'a resume was tried first');
+    assert.match(log, /FAILED: The clip stopped advancing/);
+    assert.equal(await p.locator('#download-video').isDisabled(), false, 'the buttons come back');
+  });
+});
+
+test('video: a clip with sound keeps it, as AAC, in the MP4', async () => {
+  const clip = await makeClip(2, { sound: true });
+  assert.ok(clip.includes(Buffer.from('OpusHead')) || clip.includes(Buffer.from('A_OPUS')), 'the test clip really has an Opus track');
+  await withEditor({}, async (p) => {
+    await loadClip(p, clip);
+    const [download] = await Promise.all([p.waitForEvent('download', { timeout: 90000 }), p.click('#download-video')]);
+    const fs = await import('node:fs/promises');
+    const bytes = await fs.readFile(await download.path());
+    assert.match(download.suggestedFilename(), /\.mp4$/);
+    assert.ok(bytes.includes(Buffer.from('mp4a')), 'the MP4 has an AAC sound track');
+    const log = await p.evaluate(() => document.getElementById('diag-log').textContent);
+    assert.match(log, /can encode AAC for the MP4: yes/);
+    assert.doesNotMatch(await p.locator('#notice').textContent(), /no audio/i, 'and says nothing about losing the sound');
+  });
+});
+
+test('video: Cancel stops the fast way too, and the editor is usable again', async () => {
+  const clip = await makeClip(4);
+  await withEditor({
+    setup: async (context) => {
+      // make each encoded frame take a moment, so there is time to press Cancel before it finishes
+      await context.addInitScript(() => {
+        const encode = VideoEncoder.prototype.encode;
+        VideoEncoder.prototype.encode = function (...args) {
+          const until = performance.now() + 40;
+          while (performance.now() < until) { /* slow encoder */ }
+          return encode.apply(this, args);
+        };
+      });
+    },
+  }, async (p) => {
+    await loadClip(p, clip);
+    await p.click('#download-video');
+    await p.waitForFunction(() => /converting started/.test(document.getElementById('diag-log').textContent), null, { timeout: 30000 });
+    await p.click('#cancel-video');
+    await p.waitForFunction(() => document.getElementById('cancel-video').hidden && !document.getElementById('download-video').disabled, null, { timeout: 20000 });
+    assert.match(await p.locator('#notice').textContent(), /cancel/i);
+    assert.equal(await p.locator('#error').isHidden(), true, 'a cancel is not an error');
+    assert.match(await p.evaluate(() => document.getElementById('diag-log').textContent), /cancelled/);
+    assert.equal(await p.locator('#download').isDisabled(), false);
+  });
+});
+
+test('video: when the fast way cannot draw, the log shows it and the real-time path takes over; when both fail, the error shows', async () => {
+  const clip = await makeClip(1);
+  await withEditor({
+    setup: async (context) => {
+      await context.addInitScript(() => {
+        // every composed frame (not the template layers) goes through roundRect: make it fail
+        CanvasRenderingContext2D.prototype.roundRect = function () { throw new Error('boom from the test'); };
+      });
+    },
+  }, async (p) => {
+    await loadClip(p, clip);
+    await p.click('#download-video');
+    await p.waitForFunction(() => document.getElementById('error')?.hidden === false, null, { timeout: 60000 });
+    assert.match(await p.locator('#error').textContent(), /Video export failed.*boom from the test/s, 'the button area says what happened');
+    const log = await p.evaluate(() => ({ text: document.getElementById('diag-log').textContent, open: document.getElementById('diag').open }));
+    assert.equal(log.open, true, 'the log opens by itself on a failure');
+    assert.match(log.text, /the fast way failed: .*boom from the test/s, 'the fast way failure is in the log');
+    assert.match(log.text, /falling back to real-time recording/);
+    assert.match(log.text, /FAILED: .*boom from the test/s, 'and the final failure');
+    assert.equal(await p.locator('#download-video').isDisabled(), false, 'the buttons come back');
   });
 });
 

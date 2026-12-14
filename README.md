@@ -12,7 +12,9 @@ It uses ES modules, so it must be served over `http://` or `https://`. Opening `
 npx serve .
 ```
 
-**Quality.** The **PNG size** menu next to the download button offers Standard (1080 x 1920, what Instagram shows) and High (2160 x 3840: sharper edges and text, a file about three times bigger and a slower export; if a device cannot make it, a standard PNG is saved instead). A video is always recorded at 1080 x 1920 and 12 Mbps, which is the most Instagram uses; it re-encodes uploads, so a clean source is what helps.
+**Quality.** The **PNG size** menu next to the download button offers Standard (1080 x 1920, what Instagram shows) and High (2160 x 3840: sharper edges and text, a file about three times bigger and a slower export; if a device cannot make it, a standard PNG is saved instead). A video is always made at 1080 x 1920, 30 fps and 12 Mbps, which is the most Instagram uses; it re-encodes uploads, so a clean source is what helps.
+
+**Video export.** With a clip loaded, **Download video** burns the template into it. Two ways, chosen by the browser: the fast one (WebCodecs, frame by frame: it does not play the clip, so it does not depend on the tab or a hidden video being allowed to run, and it gives an MP4 with the clip's sound as AAC) and, where that is missing, a real-time recording (as long as the clip, tab in front). If the fast way fails it falls back to the other and says why. The **Export log** above the buttons lists every stage with timestamps (fonts, each template layer, the clip's codec and size, the way chosen and why, frames per second, any event such as a paused video or a background tab, and the failure if there is one); **Copy log** puts it on the clipboard, and it holds no file names or content. A recording that stops getting frames gives up after 6 seconds and says where it stopped and what the video was doing.
 
 Any static host works (`python -m http.server` too). Open the printed `http://localhost:3000` URL. Download PNG saves a file as usual.
 
@@ -30,7 +32,7 @@ So for the team, put the folder on an HTTPS static host once and share the link.
 
 On the HTTPS page, Download PNG opens the share sheet (Save Image goes to Photos). If the browser blocks the sheet because the export took too long after the tap, the button changes to **Share / Save image**: tap it once more to share the image that was already made.
 
-The export library (`vendor/html-to-image.js`) and the fonts (`fonts/`: Inter, Bricolage Grotesque, Unbounded, Kaushan Script) are vendored, so they need no network. The one exception is three.js, loaded from the jsDelivr CDN to draw the 3D calendar tile; if it cannot be reached, the flat CSS calendar is used and everything else works.
+The export library (`vendor/html-to-image.js`), the video library (`vendor/mediabunny/`, MPL-2.0, its licence beside it, loaded only when a video is exported) and the fonts (`fonts/`: Inter, Bricolage Grotesque, Unbounded, Kaushan Script) are vendored, so they need no network. The one exception is three.js, loaded from the jsDelivr CDN to draw the 3D calendar tile; if it cannot be reached, the flat CSS calendar is used and everything else works.
 
 ## Logos
 

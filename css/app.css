@@ -7,7 +7,7 @@ body.ed {
   padding-bottom: 132px; /* room for the fixed download bar */
   color: #14201c;
 }
-.ed-head, .ed-form, .ed-bar-inner {
+.ed-head, .ed-form, .ed-bar-inner, .ed-diag {
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.4;
@@ -140,6 +140,17 @@ body.ed {
 .ed-btn-quiet { color: #0B3D33; background: #dff5ec; border: 1px solid #a8dcc9; }
 .ed-btn-quiet:hover { background: #c9ecdd; }
 .ed-actions { display: grid; gap: 8px; }
+
+/* the export log: a collapsed line above the bar; opened, it lists every stage of the last export */
+.ed-diag { max-width: 1100px; margin: 0 auto 8px; font-size: 13px; color: #33403b; }
+.ed-diag[hidden] { display: none; }
+.ed-diag summary { font: inherit; cursor: pointer; padding: 4px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-diag pre {
+  margin: 6px 0; padding: 10px 12px; max-height: 22vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: #fff; border: 1px solid #c2cdc8; border-radius: 10px;
+}
+.ed-diag .ed-btn { min-height: 40px; padding: 8px 14px; font-size: 14px; }
 
 /* ---------- wide screens: preview beside the form ---------- */
 @media (min-width: 900px) {

@@ -3,13 +3,18 @@ import { defaultReport } from './model.js';
 import { renderStory, logosSettled } from './render.js';
 import { calendarReady } from './calendar3d.js';
 import { restFloats, startFloating } from './float.js';
+import { createDiag } from './diag.js';
 import { pickFormat, recordVideo, MAX_SECONDS } from './videoexport.js';
+import { canConvert, convertVideo } from './videoconvert.js';
 
 const STORY_W = 1080;
 const STORY_H = 1920;
 const STAT_ROWS = 4;
 /** Frame export: how far a frost layer's photo extends past the canvas (more than 3 sigma of the biggest blur). */
 const FROST_PAD = 120;
+
+/** Where export stages are reported (the export log panel); set in init(). */
+let note = (/** @type {string} */ _message) => {};
 
 /**
  * Reads the form into a Report. Free text is passed through as typed; renderStory and
@@ -219,6 +224,7 @@ async function buildExportCopy(story, track, overlay = false, k = 1) {
   let padUrl = null;
   if (liveImg && bg) {
     const photo = await coverPhoto(liveImg, frame ? FROST_PAD : 0, k);
+    note(photo ? `photo ${liveImg.naturalWidth}x${liveImg.naturalHeight} scaled for the export` : 'photo could not be prepared: exporting without it');
     if (photo) {
       track.urls.push(photo.url);
       if (photo.padUrl) track.urls.push(photo.padUrl);
@@ -287,6 +293,8 @@ async function buildExportCopy(story, track, overlay = false, k = 1) {
 
 /** Everything an export needs before it snapshots the page: web fonts, logos and the 3D calendar. */
 async function readyForExport() {
+  const t0 = performance.now();
+  const since = () => `${Math.round(performance.now() - t0)} ms`;
   try {
     // Kick the load explicitly: fonts.ready alone resolves at once if layout has not requested the font yet.
     await Promise.all([
@@ -299,8 +307,10 @@ async function readyForExport() {
       document.fonts.load('600 30px Inter'),
       document.fonts.load('350 40px Inter'),
     ]);
+    note(`fonts loaded (${since()})`);
   } catch {
     // font file unreachable: the system stack in story.css takes over
+    note(`fonts: some could not be loaded, the system fonts will be used (${since()})`);
   }
   await document.fonts.ready;
   const toPng = window.htmlToImage?.toPng;
@@ -308,7 +318,10 @@ async function readyForExport() {
 
   // Logo chips stay hidden until their image loads; do not snapshot them half way (bounded wait).
   await logosSettled();
-  await Promise.race([calendarReady(), new Promise((r) => setTimeout(r, 5000))]); // the 3D calendar, if it is on its way
+  note(`logos settled (${since()})`);
+  let calendarDone = false;
+  await Promise.race([calendarReady().then(() => { calendarDone = true; }), new Promise((r) => setTimeout(r, 5000))]); // the 3D calendar, if it is on its way
+  note(calendarDone ? `3D calendar ready (${since()})` : `3D calendar not ready after 5 s: exporting the flat calendar (it loads three.js from a CDN, so a slow network shows here)`);
 }
 
 /**
@@ -321,14 +334,19 @@ async function readyForExport() {
  */
 export async function exportPng(story, opts = {}) {
   const k = opts.scale === 2 ? 2 : 1;
+  const t0 = performance.now();
+  note(`PNG ${STORY_W * k}x${STORY_H * k}${opts.overlay ? ' (transparent template)' : ''}: getting ready`);
   await readyForExport();
   const toPng = window.htmlToImage.toPng;
   const track = { host: null, urls: [] };
   try {
     const node = await buildExportCopy(story, track, Boolean(opts.overlay), k);
     const options = { width: STORY_W, height: STORY_H, pixelRatio: k, style: { transform: 'none' } };
+    note('page copy built, drawing the picture');
     if (isWebKit()) await toPng(node, options); // first WebKit render comes out without images
-    return dataUrlToBlob(await toPng(node, options));
+    const blob = dataUrlToBlob(await toPng(node, options));
+    note(`PNG drawn: ${Math.round(blob.size / 1024)} KB in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    return blob;
   } finally {
     track.host?.remove();
     track.urls.forEach((u) => URL.revokeObjectURL(u));
@@ -361,6 +379,7 @@ const LAYER_PAD = 48;
  * @returns {Promise<{layers: {name: string, float: string|null, x: number, y: number, w: number, h: number, cx: number, cy: number, bitmap: ImageBitmap}[], blurRect: {x: number, y: number, w: number, h: number}|null}>}
  */
 export async function exportLayers(story, onStep) {
+  const tStart = performance.now();
   await readyForExport();
   const { toPng, getFontEmbedCSS } = window.htmlToImage;
   const track = { host: null, urls: [] };
@@ -398,7 +417,9 @@ export async function exportLayers(story, onStep) {
       for (const e of els) /** @type {HTMLElement} */ (e).style.visibility = 'visible';
       const options = { width: w, height: h, pixelRatio: 1, fontEmbedCSS, style: { transform: `translate(${-x}px, ${-y}px)`, overflow: 'visible' } };   // the root is resized to the crop: let its content show
       if (isWebKit() && !layers.length) await toPng(node, options); // first WebKit render comes out without images
+      const tLayer = performance.now();
       const url = await toPng(node, options);
+      note(`layer ${done}/${plan.length} ${step.name || step.float}: ${w}x${h} (${Math.round(performance.now() - tLayer)} ms)`);
       for (const e of els) /** @type {HTMLElement} */ (e).style.visibility = '';
       for (const m of masks) m.style.visibility = '';
       node.style.visibility = '';
@@ -413,6 +434,7 @@ export async function exportLayers(story, onStep) {
     const blurRect = pill && pill.width > 0
       ? { x: pill.left - nodeBox.left, y: pill.top - nodeBox.top, w: pill.width, h: pill.height }
       : null;
+    note(`all ${layers.length} layers ready in ${((performance.now() - tStart) / 1000).toFixed(1)} s`);
     return { layers, blurRect };
   } finally {
     track.host?.remove();
@@ -491,6 +513,13 @@ function init() {
   const videoButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('download-video'));
   const cancelButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('cancel-video'));
   const qualitySelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('quality'));
+  const diag = createDiag({
+    details: /** @type {HTMLDetailsElement|null} */ (document.getElementById('diag')),
+    pre: document.getElementById('diag-log'),
+    summary: document.getElementById('diag-summary'),
+    copy: document.getElementById('diag-copy'),
+  });
+  note = (message) => diag.add(message);
   if (!form || !stage || !story || !button || !errorBox || !statsBox || !noticeBox || !videoButton || !cancelButton) return;
 
   let LABEL = 'Download PNG';
@@ -499,6 +528,8 @@ function init() {
   /** The clip behind the Frame layout: one element for as long as the file is the same, so typing never restarts it. */
   let videoEl = null;
   let videoUrl = null;
+  /** The chosen clip itself (the fast export reads the file, not the playing element). */
+  let videoFile = null;
   let exportingVideo = null;   // AbortController while a video is being recorded
   /** Exported image waiting for a fresh tap to be shared. Cleared by any edit. */
   let pending = null;
@@ -539,6 +570,7 @@ function init() {
     if (videoUrl) URL.revokeObjectURL(videoUrl);
     videoEl = null;
     videoUrl = null;
+    videoFile = null;
   };
 
   const isVideoFile = (file) => Boolean(file) && (file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm)$/i.test(file.name));
@@ -580,6 +612,7 @@ function init() {
       clearVideo();
       if (isVideoFile(file)) {
         videoUrl = URL.createObjectURL(file);
+        videoFile = file;
         videoEl = makeVideo(videoUrl);
       } else if (file) {
         photoUrl = URL.createObjectURL(file);
@@ -651,6 +684,7 @@ function init() {
     button.textContent = 'Preparing PNG...';
     showError('');
     showNotice('');
+    diag.reset(`PNG export, ${qualitySelect && Number(qualitySelect.value) === 2 ? 'high' : 'standard'} size`);
     const started = revision;
     try {
       const overlay = Boolean(videoEl) && story.dataset.layout === 'frame';
@@ -687,11 +721,23 @@ function init() {
     else runExport();
   });
 
-  /** Records the clip with the template on top (real time) and downloads it. */
+  /**
+   * Makes the finished video and downloads it. The fast way (WebCodecs, frame by frame) is tried first; if this
+   * browser cannot do it, or it fails, the clip is recorded in real time instead. Every stage goes to the export log.
+   */
   const runVideoExport = async () => {
+    diag.reset('Video export');
+    diag.add(`browser: ${navigator.userAgent}`);
+    diag.add(`device: ${navigator.hardwareConcurrency || '?'} cores, ${navigator.deviceMemory ? `${navigator.deviceMemory} GB memory` : 'memory not reported'}, `
+      + `${navigator.onLine ? 'online' : 'offline'}, tab ${document.visibilityState}`);
+    diag.add(`clip file: ${videoFile ? `${(videoFile.size / 1048576).toFixed(1)} MB, type ${videoFile.type || 'unknown'}` : 'missing'}`);
+    const fast = await canConvert();
     const format = pickFormat();
-    if (!format) {
-      showError('This browser cannot record video. Use Chrome or Edge on a computer, or Safari 14.1 or newer.');
+    diag.add(`fast way (WebCodecs): ${fast.ok ? 'available' : `not available, ${fast.reason}`}`);
+    diag.add(`real-time recording: ${format ? `available (${format.mime})` : 'not available'}`);
+    if (!videoFile || (!fast.ok && !format)) {
+      showError('This browser cannot make the video. Use Chrome or Edge on a computer, or Safari 16.4 or newer.');
+      diag.open();
       return;
     }
     const controller = new AbortController();
@@ -703,23 +749,43 @@ function init() {
     showError('');
     showNotice('Preparing the template...');
     try {
+      diag.add('step 1: cutting the template into layers');
       const { layers, blurRect } = await exportLayers(story, (i, n) => showNotice(`Preparing the template... ${i}/${n}`));
-      const { blob, cut } = await recordVideo({
-        src: videoUrl,
-        layers,
-        blurRect,
-        format,
-        signal: controller.signal,
-        onProgress: (f) => showNotice(`Recording the video... ${Math.round(f * 100)}%. This takes as long as the clip; keep this tab open and in front.`),
-      });
-      downloadBlob(blob, fileName(new Date(), format.ext));
-      const notes = [`Video saved (${format.ext.toUpperCase()}).`];
-      if (format.ext === 'webm') notes.push('This browser records WebM, which Instagram may not accept. Chrome or Edge give an MP4.');
-      if (cut) notes.push(`Only the first ${MAX_SECONDS} seconds were used (the Instagram Story limit).`);
+      let result = null;
+      if (fast.ok) {
+        try {
+          diag.add('step 2: making the video frame by frame (fast way)');
+          showNotice('Making the video...');
+          result = await convertVideo({
+            file: videoFile, layers, blurRect, signal: controller.signal, onLog: diag.add,
+            onProgress: (f) => showNotice(`Making the video... ${Math.round(f * 100)}%`),
+          });
+        } catch (err) {
+          if (err?.name === 'AbortError') throw err;
+          diag.add(`the fast way failed: ${err?.message || err}`);
+          if (!format) throw err;
+          diag.add('step 2 again: falling back to real-time recording');
+          showNotice('The fast way did not work here. Recording the video in real time instead...');
+        }
+      }
+      if (!result) {
+        const rec = await recordVideo({
+          src: videoUrl, layers, blurRect, format, signal: controller.signal, onLog: diag.add,
+          onProgress: (f) => showNotice(`Recording the video... ${Math.round(f * 100)}%. This takes as long as the clip; keep this tab open and in front.`),
+        });
+        result = { blob: rec.blob, ext: format.ext, cut: rec.cut, noSound: false };
+      }
+      const name = fileName(new Date(), result.ext);
+      downloadBlob(result.blob, name);
+      diag.add(`saved ${name}: ${(result.blob.size / 1048576).toFixed(1)} MB`);
+      const notes = [`Video saved (${result.ext.toUpperCase()}).`];
+      if (result.ext === 'webm') notes.push('This file is WebM, which Instagram may not accept. Chrome or Edge on a computer give an MP4.');
+      if (result.noSound) notes.push('The clip\'s sound could not be kept, so the video has no audio.');
+      if (result.cut) notes.push(`Only the first ${MAX_SECONDS} seconds were used (the Instagram Story limit).`);
       showNotice(notes.join(' '));
     } catch (err) {
-      if (err?.name === 'AbortError') showNotice('Video export cancelled.');
-      else showError(`Video export failed: ${err?.message || err}`);
+      if (err?.name === 'AbortError') { diag.add('cancelled'); showNotice('Video export cancelled.'); }
+      else { diag.add(`FAILED: ${err?.message || err}`); diag.open(); showError(`Video export failed: ${err?.message || err} (details in the export log)`); }
     } finally {
       exportingVideo = null;
       button.disabled = false;
