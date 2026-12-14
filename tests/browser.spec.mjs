@@ -2572,3 +2572,118 @@ test('docs export: a clip loaded for the Frame, then the Documentation layout, s
     assert.equal(px[0][3], 0, 'the Frame overlay is still transparent');
   });
 });
+
+/** An asymmetric picture: `a` up to `frac` of the way along `axis` ('x' left to right, 'y' top to bottom), `b` after it, and a white line across the middle. */
+async function splitPng(w, h, axis, frac, a, b) {
+  const b64 = await page.evaluate(({ w, h, axis, frac, a, b }) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = b; g.fillRect(0, 0, w, h);
+    g.fillStyle = a;
+    if (axis === 'x') g.fillRect(0, 0, w * frac, h); else g.fillRect(0, 0, w, h * frac);
+    g.fillStyle = '#fff';
+    if (axis === 'x') g.fillRect(w / 2 - w * 0.01, 0, w * 0.02, h); else g.fillRect(0, h / 2 - h * 0.01, w, h * 0.02);
+    return c.toDataURL('image/png').split(',')[1];
+  }, { w, h, axis, frac, a, b });
+  return Buffer.from(b64, 'base64');
+}
+
+/** Names the nearest of red, blue, green, white for each sample along a line through a frame, in a PNG (`s` = PNG px per story px). */
+function lineClasses(p, b64, { cx, cy, dx, dy, half, s }) {
+  return p.evaluate(async ({ b64, cx, cy, dx, dy, half, s }) => {
+    const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+    const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+    const palette = { red: [255, 0, 0], blue: [0, 0, 255], green: [0, 200, 0], white: [255, 255, 255] };
+    const out = [];
+    for (let t = -half + 3; t <= half - 3; t++) {
+      const d = g.getImageData(Math.round((cx + t * dx) * s) - 1, Math.round((cy + t * dy) * s) - 1, 3, 3).data;
+      let r = 0; let gr = 0; let bl = 0;
+      for (let i = 0; i < d.length; i += 4) { r += d[i] / 9; gr += d[i + 1] / 9; bl += d[i + 2] / 9; }
+      let best = ''; let bd = 1e9;
+      for (const [name, v] of Object.entries(palette)) { const e = (r - v[0]) ** 2 + (gr - v[1]) ** 2 + (bl - v[2]) ** 2; if (e < bd) { bd = e; best = name; } }
+      out.push({ t, name: bd < 90 * 90 ? best : '?' });
+    }
+    return out;
+  }, { b64, cx, cy, dx, dy, half, s });
+}
+/** Where along the line (in frame content px from its start) the colour first changes from `a` to `b`, and where the white line is centred. */
+function splitAt(cls, a, b) {
+  const start = cls[0].t;
+  const ai = cls.findLastIndex((c, i) => c.name === a && cls.slice(0, i).every((q) => q.name === a || q.name === 'white'));
+  const first = cls.findIndex((c) => c.name === b);
+  const white = cls.filter((c) => c.name === 'white').map((c) => c.t);
+  return { split: first < 0 ? null : cls[first].t - start, aEnd: ai < 0 ? null : cls[ai].t - start, startName: cls[0].name, endName: cls[cls.length - 1].name, white: white.length ? white.reduce((x, y) => x + y) / white.length : null, whiteCount: white.length };
+}
+
+// the frame most unlike the picture: 3 photos, the lower-left frame (411x317 content) holds a 3:1 picture, so only its middle is shown
+// (horizontal crop); 2 photos, the upper frame (896x318 content) holds a square one (vertical crop)
+const COVER_CASES = [
+  { name: 'wide picture in a squarer frame (sides cut)', n: 3, idx: 1, pw: 1200, ph: 400, axis: 'x', frac: 0.35, a: 'red', b: 'blue', ca: '#ff0000', cb: '#0000ff' },
+  { name: 'square picture in a wide frame (top and bottom cut)', n: 2, idx: 0, pw: 600, ph: 600, axis: 'y', frac: 0.4, a: 'green', b: 'red', ca: '#00c800', cb: '#ff0000' },
+];
+
+for (const c of COVER_CASES) {
+  test(`docs export: a photo is cover-cropped about its centre, not stretched, and matches the preview (${c.name})`, async () => {
+    const asym = pngFile('asym.png', await splitPng(c.pw, c.ph, c.axis, c.frac, c.ca, c.cb));
+    const filler = await solidFiles(3);
+    const files = Array.from({ length: c.n }, (_, i) => (i === c.idx ? asym : filler[i % 3]));
+    await withEditor({}, async (p) => {
+      await openDocs(p, files);
+      const f = docFrames(c.n)[c.idx];
+      const a = f.rot * Math.PI / 180;
+      const dir = c.axis === 'x' ? { dx: Math.cos(a), dy: Math.sin(a) } : { dx: -Math.sin(a), dy: Math.cos(a) };
+      const box = await p.evaluate((i) => { const cs = getComputedStyle(document.querySelectorAll('#story .doc-photo img')[i]); return { w: parseFloat(cs.width), h: parseFloat(cs.height) }; }, c.idx);
+      const along = c.axis === 'x' ? box.w : box.h;
+      // what a cover crop shows: the picture scaled until it fills the frame, cut equally on the long side
+      const scale = Math.max(box.w / c.pw, box.h / c.ph);
+      const vis = along / scale;
+      const picAlong = c.axis === 'x' ? c.pw : c.ph;
+      const off = (picAlong - vis) / 2;
+      const expectSplit = ((picAlong * c.frac - off) / vis) * along;       // where colour a ends, in frame px from the frame's edge
+      const stretchSplit = c.frac * along;                                   // where a stretched picture would put it
+      assert.ok(Math.abs(expectSplit - stretchSplit) > 25, `the case tells cover from stretch: ${expectSplit} vs ${stretchSplit}`);
+      const where = { cx: f.x + f.w / 2, cy: f.y + f.h / 2, ...dir, half: along / 2 };
+      const shot = (await p.locator('#story').screenshot()).toString('base64');
+      const story = await p.locator('#story').boundingBox();
+      const prev = splitAt(await lineClasses(p, shot, { ...where, s: story.width / 1080 }), c.a, c.b);
+
+      const standard = (await exportViaButton(p, 40000)).buf;
+      await p.selectOption('#quality', '2');
+      const high = (await exportViaButton(p, 60000)).buf;
+      for (const [label, buf, k] of [['standard', standard, 1], ['High', high, 2]]) {
+        assert.deepEqual(pngSize(buf), { width: 1080 * k, height: 1920 * k });
+        const got = splitAt(await lineClasses(p, buf.toString('base64'), { ...where, s: k }), c.a, c.b);
+        assert.equal(got.startName, c.a, `${label}: the frame starts on ${c.a}`);
+        assert.equal(got.endName, c.b, `${label}: the frame ends on ${c.b}`);
+        assert.ok(Math.abs(got.split - expectSplit) <= 6, `${label}: ${c.a} ends ${got.split} px in, a cover crop puts it at ${expectSplit.toFixed(1)} (a stretch would be ${stretchSplit.toFixed(1)})`);
+        assert.ok(got.whiteCount >= 3 && Math.abs(got.white) <= 4, `${label}: the picture's centre line sits at the frame's centre: ${got.white}`);
+        // the exported frame is the preview's frame, as the browser draws it with object-fit: cover
+        assert.ok(Math.abs(got.split - prev.split) <= 8, `${label}: the split is where the preview has it: export ${got.split}, preview ${prev.split}`);
+        assert.ok(Math.abs(got.white - prev.white) <= 6, `${label}: the centre line is where the preview has it: export ${got.white}, preview ${prev.white}`);
+      }
+    });
+  });
+}
+
+test('docs export: with no photo chosen the three placeholder frames are exported, opaque', async () => {
+  await withEditor({}, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    await p.waitForFunction(() => document.querySelectorAll('#story .doc-photo img').length === 3 && [...document.querySelectorAll('#story .doc-photo img')].every((i) => i.complete && i.naturalWidth > 0));
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    const { buf } = await exportViaButton(p, 40000);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    assert.equal(await p.locator('#error').isVisible(), false);
+    // each placeholder photo is the preview's: same colours at the frame centre, not the backdrop showing through an empty frame
+    const shot = await p.locator('#story').screenshot();
+    const s = (await p.locator('#story').boundingBox()).width / 1080;
+    const big = (buf2, k) => pngRects(buf2, frameCentres(3, k).map(([x, y]) => [x - 12 * k, y - 12 * k, 25 * k, 25 * k])).then((rs) => rs.map((r) => medianRgb(r)));
+    const exported = await big(buf, 1);
+    const previewed = await pngRects(shot, frameCentres(3, s).map(([x, y]) => [x - 5, y - 5, 11, 11])).then((rs) => rs.map((r) => medianRgb(r)));
+    const means = await patchMeans(buf, frameCentres(3));
+    means.forEach((px, i) => assert.ok(px[3] > 254, `placeholder frame ${i} is opaque in the PNG: ${px.map(Math.round)}`));
+    exported.forEach((px, i) => assert.ok(near(px, previewed[i], 45), `placeholder frame ${i} matches the preview: export ${px}, preview ${previewed[i]}`));
+  });
+});
