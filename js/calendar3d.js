@@ -94,7 +94,7 @@ function blobPoints(W, H, waist, n = 180) {
 }
 
 /** The plate's outline size; its texture covers it plus the S-curve's sideways shift. */
-const PLATE = { w: 214, h: 254 };
+const PLATE = { w: 248, h: 254 };
 const TEXW = PLATE.w + 2 * LEAN;
 
 function toVectors(THREE, pts) {
@@ -158,8 +158,8 @@ async function buildStage() {
 
   // ---- glass / resin frame: the outline with a hole, extruded and bevelled hard so it reads as thick and round
   const b = 8;   // bevelSize grows the outline outward and shrinks the hole, so draw both b smaller / larger
-  const outer = new THREE.Shape(toVectors(THREE, blobPoints(250 - 2 * b, 290 - 2 * b, 0.64)));
-  outer.holes.push(new THREE.Path(toVectors(THREE, blobPoints(206 + 2 * b, 246 + 2 * b, 0.6))));
+  const outer = new THREE.Shape(toVectors(THREE, blobPoints(284 - 2 * b, 290 - 2 * b, 0.68)));
+  outer.holes.push(new THREE.Path(toVectors(THREE, blobPoints(240 + 2 * b, 246 + 2 * b, 0.66))));
   const frameGeo = new THREE.ExtrudeGeometry(outer, {
     depth: 34, bevelEnabled: true, bevelThickness: 10, bevelSize: b, bevelSegments: 8, curveSegments: 12,
   });
@@ -176,14 +176,14 @@ async function buildStage() {
   for (let i = 0; i < 26; i++) {
     const u = -0.25 - rnd() * 0.72;
     const side = rnd() < 0.5 ? -1 : 1;
-    const half = blobHalf(250 - 22, 0.64, u);
+    const half = blobHalf(284 - 22, 0.68, u);
     const m = new THREE.Mesh(new THREE.SphereGeometry(0.9 + rnd() * 1.9, 10, 8), bubbleMat);
     m.position.set(side * half * (0.97 + rnd() * 0.05) + blobShift(u), u * 145, (rnd() - 0.5) * 22);
     group.add(m);
   }
 
   // ---- matte plate, set into the frame (its edge hides behind the frame, so it reads as inset)
-  const plateGeo = new THREE.ExtrudeGeometry(new THREE.Shape(toVectors(THREE, blobPoints(PLATE.w, PLATE.h, 0.6))), {
+  const plateGeo = new THREE.ExtrudeGeometry(new THREE.Shape(toVectors(THREE, blobPoints(PLATE.w, PLATE.h, 0.66))), {
     depth: 12, bevelEnabled: true, bevelThickness: 2, bevelSize: 2, bevelSegments: 3, curveSegments: 12,
   });
   plateGeo.translate(0, 0, -10);
@@ -197,7 +197,7 @@ async function buildStage() {
     new THREE.MeshPhysicalMaterial({ color: 0xc8fff1, roughness: 0, transmission: 1, thickness: 10, ior: 1.4, clearcoat: 1, transparent: true }),
   );
   drop.scale.set(1.05, 0.85, 0.55);
-  drop.position.set(60, -92, 10);
+  drop.position.set(72, -92, 10);
   group.add(drop);
 
   // ---- twisted champagne-gold ring, upper right: two strands wound around each other
@@ -206,7 +206,7 @@ async function buildStage() {
   for (const phase of [0, Math.PI]) {
     ring.add(new THREE.Mesh(new THREE.TubeGeometry(ropeCurve(THREE, 17, 2.7, 16, phase), 360, 2.1, 10, true), gold));
   }
-  ring.position.set(98, 128, 4);
+  ring.position.set(112, 128, 4);
   group.add(ring);
 
   // ---- two botanical sprigs (leaves and a few berries) sticking out of the waist
@@ -263,7 +263,7 @@ function sprig(THREE, side, clay, berry) {
     bry.position.set(dx, dy, 1);
     g.add(bry);
   }
-  g.position.set(side * 94, -4, -8);
+  g.position.set(side * 110, -4, -8);
   return g;
 }
 
@@ -275,7 +275,7 @@ function shadowTexture(THREE) {
   g.filter = `blur(${15 * k}px)`;
   g.fillStyle = 'rgba(6, 40, 33, .55)';
   g.beginPath();
-  blobPoints(230, 270, 0.64, 90).forEach(([x, y], i) => {
+  blobPoints(264, 270, 0.68, 90).forEach(([x, y], i) => {
     const px = (TILE.imgW / 2 + x) * k; const py = (TILE.imgH / 2 - y) * k;
     if (i) g.lineTo(px, py); else g.moveTo(px, py);
   });
@@ -347,9 +347,9 @@ function plateTexture(THREE, parts) {
   // month and year: cream, with a thin dark shadow so it holds on the light aqua
   g.font = `800 24px ${FONT}`;
   g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = '#0B5A4B';
-  g.strokeText(`${parts.month} ${parts.year}`, atX(44), 44, 170);
+  g.strokeText(`${parts.month} ${parts.year}`, atX(44), 44, 190);
   g.fillStyle = CREAM;
-  g.fillText(`${parts.month} ${parts.year}`, atX(44), 44, 170);
+  g.fillText(`${parts.month} ${parts.year}`, atX(44), 44, 190);
 
   // the day: inflated look = soft shadow, a stack of dark-teal steps for the thickness, then a cream face with a rim light
   g.font = `900 88px ${FONT}`;
