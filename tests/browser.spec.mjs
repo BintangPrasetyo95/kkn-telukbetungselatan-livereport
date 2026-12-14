@@ -1210,7 +1210,7 @@ test('editor: layout select switches story layout and shows stats inputs only fo
   await withEditor({}, async (p) => {
     assert.equal(await p.getAttribute('#story', 'data-layout'), 'frame');
     assert.equal(await p.locator('#layout').inputValue(), 'frame');
-    assert.deepEqual(await p.locator('#layout option').evaluateAll((os) => os.map((o) => o.value)), ['frame', 'photo', 'announcement', 'stats']);
+    assert.deepEqual(await p.locator('#layout option').evaluateAll((os) => os.map((o) => o.value)), ['frame', 'docs', 'photo', 'announcement', 'stats']);
     for (const n of [1, 2, 3, 4]) {
       assert.equal(await p.locator(`[name=statLabel${n}]`).isVisible(), false, `statLabel${n} hidden`);
       assert.equal(await p.locator(`[name=statValue${n}]`).isVisible(), false, `statValue${n} hidden`);
@@ -2234,5 +2234,154 @@ test('quality: the standard size is the default, and High gives a 2160x3840 PNG 
     assert.deepEqual(probe.size, [2160, 3840]);
     assert.ok(probe.bar.slice(0, 3).every((v) => v > 190) && probe.bar[3] === 255, `the bar is at 2x coordinates: ${probe.bar}`);
     assert.equal(probe.mid[3], 255, 'the photo fills the middle');
+  });
+});
+
+// ---------- docs layout: editor wiring ----------
+
+const spyRevoke = async (_c, p) => {
+  await p.addInitScript(() => {
+    window.__revoked = [];
+    const orig = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (u) => { window.__revoked.push(u); orig(u); };
+  });
+};
+const jpegFile = (name, buffer) => ({ name, mimeType: 'image/jpeg', buffer });
+const docSrcs = (p) => p.locator('#story .doc-photo img').evaluateAll((is) => is.map((i) => i.src));
+
+test('docs editor: the Documentation option sits after Frame, and choosing it swaps the photo inputs', async () => {
+  await withEditor({}, async (p) => {
+    assert.equal(await p.locator('#layout option[value=docs]').textContent(), 'Dokumentasi (1 to 3 photos)');
+    assert.equal(await p.locator('#photo-field').isVisible(), true);
+    assert.equal(await p.locator('#photos-field').isVisible(), false);
+    assert.equal(await p.locator('#photos-field span').textContent(), 'Photos (1 to 3)');
+    assert.equal(await p.getAttribute('[name=photos]', 'multiple'), '');
+    await p.selectOption('#layout', 'docs');
+    assert.equal(await p.getAttribute('#story', 'data-docs'), 'true');
+    assert.equal(await p.locator('#photo-field').isVisible(), false);
+    assert.equal(await p.locator('#photos-field').isVisible(), true);
+    assert.equal(await p.locator('#replay-intro').isVisible(), true, 'the entrance can be replayed, as in Frame');
+    assert.equal(await p.locator('#download').textContent(), 'Download PNG');
+    assert.equal(await p.locator('#download-video').isVisible(), false);
+    assert.equal(await p.locator('#intro-video-label').isVisible(), false);
+    await p.selectOption('#layout', 'photo');
+    assert.equal(await p.locator('#photo-field').isVisible(), true);
+    assert.equal(await p.locator('#photos-field').isVisible(), false);
+    assert.equal(await p.locator('#replay-intro').isVisible(), false);
+  });
+});
+
+test('docs editor: three chosen photos render three frames with blob: sources', async () => {
+  const files = [jpegFile('a.jpg', await makeJpeg(600, 800)), jpegFile('b.jpg', await makeJpeg(800, 600)), jpegFile('c.jpg', await makeJpeg(500, 500))];
+  await withEditor({}, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    assert.equal(await p.locator('#story .doc-photo img').count(), 3, 'placeholders first');
+    await p.setInputFiles('[name=photos]', files);
+    await p.waitForFunction(() => { const is = [...document.querySelectorAll('#story .doc-photo img')]; return is.length === 3 && is.every((i) => i.src.startsWith('blob:') && i.complete); });
+    assert.equal(await p.locator('#story .doc-photo').count(), 3);
+    assert.equal(await p.locator('#error').isVisible(), false);
+    assert.equal(await p.locator('#notice').isVisible(), false);
+    assert.equal(await p.locator('#download').textContent(), 'Download PNG');
+  });
+});
+
+test('docs editor: more than 3 files use the first 3 and say so', async () => {
+  const files = [];
+  for (const n of [1, 2, 3, 4]) files.push(jpegFile(`p${n}.jpg`, await makeJpeg(300 + n * 20, 400)));
+  await withEditor({}, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    await p.setInputFiles('[name=photos]', files);
+    await p.waitForFunction(() => document.querySelector('#notice')?.hidden === false);
+    assert.equal(await p.locator('#notice').textContent(), 'Only the first 3 photos are used.');
+    assert.equal(await p.locator('#story .doc-photo').count(), 3);
+    assert.ok((await docSrcs(p)).every((s) => s.startsWith('blob:')));
+    // choosing three again clears the notice
+    await p.setInputFiles('[name=photos]', files.slice(0, 3));
+    await p.waitForFunction(() => document.querySelector('#notice')?.hidden === true);
+  });
+});
+
+test('docs editor: a video among the photos is ignored with a message', async () => {
+  const clip = await makeClip(1);
+  const good = jpegFile('a.jpg', await makeJpeg(400, 600));
+  await withEditor({}, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    await p.setInputFiles('[name=photos]', [good, { name: 'klip.webm', mimeType: 'video/webm', buffer: clip }]);
+    await p.waitForFunction(() => document.querySelector('#error')?.hidden === false);
+    assert.match(await p.locator('#error').textContent(), /video/i);
+    await p.waitForFunction(() => { const is = [...document.querySelectorAll('#story .doc-photo img')]; return is.length === 1 && is[0].src.startsWith('blob:'); });
+    assert.equal(await p.locator('#story video').count(), 0, 'no video in this layout');
+  });
+});
+
+test('docs editor: one undecodable photo among several is left out and the rest stay', async () => {
+  const a = jpegFile('a.jpg', await makeJpeg(400, 600));
+  const c = jpegFile('c.jpg', await makeJpeg(600, 400));
+  await withEditor({ setup: spyRevoke }, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    await p.setInputFiles('[name=photos]', [a, jpegFile('x.jpg', Buffer.from('this is not a jpeg at all')), c]);
+    await p.waitForFunction(() => document.querySelector('#error')?.hidden === false);
+    assert.equal(await p.locator('#error').textContent(), 'A photo could not be read and was left out. Try a JPEG or PNG.');
+    await p.waitForFunction(() => { const is = [...document.querySelectorAll('#story .doc-photo img')]; return is.length === 2 && is.every((i) => i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0); });
+    assert.equal(await p.locator('#story .doc-photo').count(), 2);
+    assert.equal((await p.evaluate(() => window.__revoked)).length, 1, 'only the broken one was released');
+  });
+});
+
+test('docs editor: all photos undecodable falls back to the placeholders', async () => {
+  await withEditor({}, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    await p.setInputFiles('[name=photos]', [jpegFile('x.jpg', Buffer.from('nope')), jpegFile('y.jpg', Buffer.from('nope too'))]);
+    await p.waitForFunction(() => document.querySelector('#error')?.hidden === false);
+    await p.waitForFunction(() => { const is = [...document.querySelectorAll('#story .doc-photo img')]; return is.length === 3 && is.every((i) => !i.src.startsWith('blob:')); });
+  });
+});
+
+test('docs editor: new photos revoke the old object URLs, and switching layouts keeps each input\'s photos', async () => {
+  const a = jpegFile('a.jpg', await makeJpeg(600, 800));
+  const b = jpegFile('b.jpg', await makeJpeg(800, 600));
+  const c = jpegFile('c.jpg', await makeJpeg(500, 500));
+  const single = jpegFile('s.jpg', await makeJpeg(700, 900));
+  await withEditor({ setup: spyRevoke }, async (p) => {
+    await p.setInputFiles('[name=photo]', single);
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.src.startsWith('blob:'));
+    const frameSrc = await p.evaluate(() => document.querySelector('#story .bg img').src);
+    await p.selectOption('#layout', 'docs');
+    await p.setInputFiles('[name=photos]', [a, b, c]);
+    await p.waitForFunction(() => document.querySelectorAll('#story .doc-photo img[src^="blob:"]').length === 3);
+    const first = await docSrcs(p);
+    assert.equal(new Set(first).size, 3);
+    // away and back: the same three photos, the single photo untouched
+    await p.selectOption('#layout', 'frame');
+    assert.equal(await p.evaluate(() => document.querySelector('#story .bg img').src), frameSrc, 'the Frame photo is still its own');
+    await p.selectOption('#layout', 'docs');
+    assert.deepEqual(await docSrcs(p), first, 'the three photos survived the round trip');
+    assert.equal((await p.evaluate(() => window.__revoked)).length, 0, 'nothing was released by switching');
+    // replacing them releases every old URL
+    await p.setInputFiles('[name=photos]', [a]);
+    await p.waitForFunction(() => document.querySelectorAll('#story .doc-photo').length === 1);
+    const revoked = await p.evaluate(() => window.__revoked);
+    for (const u of first) assert.ok(revoked.includes(u), `released ${u}`);
+    assert.ok(!revoked.includes(frameSrc), 'the single photo was not released');
+    // clearing the input returns to the placeholders
+    await p.setInputFiles('[name=photos]', []);
+    await p.waitForFunction(() => { const is = [...document.querySelectorAll('#story .doc-photo img')]; return is.length === 3 && is.every((i) => !i.src.startsWith('blob:')); });
+  });
+});
+
+test('docs editor: a clip chosen for the Frame does not turn the Documentation PNG into an overlay', async () => {
+  const clip = await makeClip(1);
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
+    await p.waitForSelector('#story .bg video');
+    assert.equal(await p.locator('#download').textContent(), 'Download overlay PNG');
+    await p.selectOption('#layout', 'docs');
+    assert.equal(await p.locator('#download').textContent(), 'Download PNG');
+    assert.equal(await p.locator('#download-video').isVisible(), false);
+    assert.equal(await p.locator('#intro-video-label').isVisible(), false);
+    assert.equal(await p.locator('#story video').count(), 0);
+    await p.selectOption('#layout', 'frame');
+    await p.waitForSelector('#story .bg video');
+    assert.equal(await p.locator('#download').textContent(), 'Download overlay PNG', 'the clip is still there for the Frame');
   });
 });

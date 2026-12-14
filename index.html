@@ -23,16 +23,20 @@
       <label class="ed-field"><span>Layout</span>
         <select id="layout" name="layout">
           <option value="frame" selected>Frame</option>
+          <option value="docs">Dokumentasi (1 to 3 photos)</option>
           <option value="photo">Photo story</option>
           <option value="announcement">Announcement</option>
           <option value="stats">Stats</option>
         </select>
       </label>
 
-      <label class="ed-field"><span>Photo or video</span>
+      <label class="ed-field" id="photo-field"><span>Photo or video</span>
         <input type="file" name="photo" accept="image/*,video/*">
       </label>
-      <p class="ed-hint">The photo or video stays on this device. A photo is used by the Frame and Photo layouts; a video only by Frame, which can then export the finished video. Date feeds the Frame date tile; Date text is for the other layouts.</p>
+      <label class="ed-field" id="photos-field" hidden><span>Photos (1 to 3)</span>
+        <input type="file" name="photos" accept="image/*" multiple>
+      </label>
+      <p class="ed-hint">The photo or video stays on this device. A photo is used by the Frame and Photo layouts; a video only by Frame, which can then export the finished video. The Dokumentasi layout takes 1 to 3 photos instead (no video); each input keeps its own files when you switch layouts. Date feeds the Frame date tile; Date text is for the other layouts.</p>
 
       <label class="ed-field"><span>Program</span>
         <input type="text" name="program" maxlength="80" placeholder="Program Kerja">

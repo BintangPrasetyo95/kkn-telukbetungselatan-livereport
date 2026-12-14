@@ -6,6 +6,7 @@ import { restMotion, startMotion } from './motion.js';
 import { createDiag } from './diag.js';
 import { pickFormat, recordVideo, MAX_SECONDS } from './videoexport.js';
 import { canConvert, convertVideo } from './videoconvert.js';
+import { DOCS_MAX } from './docs.js';
 
 const STORY_W = 1080;
 const STORY_H = 1920;
@@ -22,9 +23,10 @@ let note = (/** @type {string} */ _message) => {};
  * @param {HTMLFormElement} form
  * @param {string|null} photoUrl
  * @param {HTMLVideoElement|null} [video] the clip shown behind the Frame layout, if any
+ * @param {string[]} [photoUrls] the photos of the Documentation layout (at most DOCS_MAX are kept)
  * @returns {import('./model.js').Report}
  */
-export function readForm(form, photoUrl, video = null) {
+export function readForm(form, photoUrl, video = null, photoUrls = []) {
   const f = form.elements;
   const val = (name) => String(f[name]?.value ?? '');
   const day = Number.parseInt(val('dayNo'), 10);
@@ -44,6 +46,7 @@ export function readForm(form, photoUrl, video = null) {
     date: val('date'),
     instagram: val('instagram'),
     photoUrl: photoUrl || null,
+    photoUrls: photoUrls.slice(0, DOCS_MAX),
     ...(video ? { video } : {}),
     stats,
   };
@@ -524,6 +527,8 @@ function init() {
   const videoButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('download-video'));
   const introLabel = document.getElementById('intro-video-label');
   const replay = document.getElementById('replay-intro');
+  const photoField = document.getElementById('photo-field');
+  const photosField = document.getElementById('photos-field');
   const introBox = /** @type {HTMLInputElement|null} */ (document.getElementById('intro-video'));
   const cancelButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('cancel-video'));
   const qualitySelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('quality'));
@@ -539,6 +544,8 @@ function init() {
   let LABEL = 'Download PNG';
   const SHARE_LABEL = 'Share / Save image';
   let photoUrl = null;
+  /** The photos of the Documentation layout: their own state, apart from photoUrl. */
+  let photoUrls = [];
   /** The clip behind the Frame layout: one element for as long as the file is the same, so typing never restarts it. */
   let videoEl = null;
   let videoUrl = null;
@@ -568,8 +575,10 @@ function init() {
   const update = () => {
     revision++;
     if (pending) clearPending();
-    const report = readForm(form, photoUrl, videoEl);
+    const report = readForm(form, photoUrl, videoEl, photoUrls);
     statsBox.hidden = report.layout !== 'stats';
+    if (photoField) photoField.hidden = report.layout === 'docs';
+    if (photosField) photosField.hidden = report.layout !== 'docs';
     renderStory(story, report);
     // With a clip the PNG is the template alone on a transparent canvas, to lay over a video.
     const withClip = Boolean(videoEl) && report.layout === 'frame';
@@ -577,7 +586,7 @@ function init() {
     if (!button.disabled && !pending) button.textContent = LABEL;
     videoButton.hidden = !withClip;
     if (introLabel) introLabel.hidden = !withClip;
-    if (replay) replay.hidden = report.layout !== 'frame';
+    if (replay) replay.hidden = report.layout !== 'frame' && report.layout !== 'docs';
     if (videoEl && videoEl.paused && !exportingVideo) videoEl.play().catch(() => {});   // re-appending a playing clip pauses it
   };
 
@@ -635,6 +644,14 @@ function init() {
       }
       showError('');
     }
+    if (e.target?.name === 'photos') {
+      photoUrls.forEach((u) => URL.revokeObjectURL(u));
+      const chosen = Array.from(e.target.files || []);
+      const images = chosen.filter((f) => !isVideoFile(f));
+      photoUrls = images.slice(0, DOCS_MAX).map((f) => URL.createObjectURL(f));
+      showError(images.length < chosen.length ? 'Videos are not used in this layout. Choose photos (JPEG or PNG).' : '');
+      showNotice(images.length > DOCS_MAX ? `Only the first ${DOCS_MAX} photos are used.` : '');
+    }
     update();
   });
 
@@ -644,6 +661,16 @@ function init() {
       clearVideo();
       form.elements.photo.value = '';
       showError('That video could not be played here. Try an MP4 (H.264) or WebM file.');
+      update();
+      return;
+    }
+    if (e.target instanceof HTMLImageElement && e.target.closest('.doc-photo')) {
+      // one photo of several could not be decoded: leave that one out, keep the rest
+      const at = photoUrls.indexOf(e.target.src);
+      if (at < 0) return;
+      URL.revokeObjectURL(photoUrls[at]);
+      photoUrls = photoUrls.filter((_, i) => i !== at);
+      showError('A photo could not be read and was left out. Try a JPEG or PNG.');
       update();
       return;
     }
@@ -703,7 +730,7 @@ function init() {
     diag.reset(`PNG export, ${qualitySelect && Number(qualitySelect.value) === 2 ? 'high' : 'standard'} size`);
     const started = revision;
     try {
-      const overlay = Boolean(videoEl) && story.dataset.layout === 'frame';
+      const overlay = Boolean(videoEl) && story.dataset.layout === 'frame' && story.dataset.docs !== 'true';
       const wanted = qualitySelect && Number(qualitySelect.value) === 2 ? 2 : 1;
       let blob;
       let fellBack = false;

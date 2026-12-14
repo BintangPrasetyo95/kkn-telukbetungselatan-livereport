@@ -46,6 +46,7 @@ body.ed {
   min-width: 0;
 }
 .ed-field { display: grid; gap: 6px; min-width: 0; }
+.ed-field[hidden] { display: none; }
 .ed-field > span, .ed-legend { font-weight: 600; font-size: 14px; color: #2c3b36; }
 .ed-field input, .ed-field select, .ed-field textarea {
   width: 100%;
