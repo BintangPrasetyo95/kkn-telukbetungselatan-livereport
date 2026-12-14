@@ -171,7 +171,7 @@ function topCluster(H) {
   ];
 }
 
-/** Everything in the frame layout is drawn at this scale (the same value as --k in css/story.css). */
+/** The top block (title, REPORT tag and the shapes behind them) is drawn at this scale (the same value as --k in css/story.css). */
 const K = 0.75;
 
 /** Height of the title block; nothing decorative reaches below it except the faded edge. */
@@ -212,15 +212,11 @@ export function buildDecor(heroBottom = 520) {
     fadeGrad,
     fade,
     node('g', { mask: 'url(#lr-top-fade)' }, [node('g', { transform: `scale(${K})` }, topCluster(H / K)), dish]),
-    // bottom left: a diagonal bar (scaled about the bottom-left corner, like the sticker pile and the bar)
-    node('g', { transform: `translate(0 1920) scale(${K}) translate(0 -1920)` }, [
-      bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
-    ]),
-    // bottom right, partly behind the date tile: a ring and a pearl (scaled about the bottom-right corner)
-    node('g', { transform: `translate(1080 1920) scale(${K}) translate(-1080 -1920)` }, [
-      pearl(1000, 1850, 66),
-      ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c'),
-    ]),
+    // bottom left: a diagonal bar (full size: only the top block is scaled)
+    bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
+    // bottom right, partly behind the date tile: a ring and a pearl
+    pearl(1000, 1850, 66),
+    ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c'),
   );
   return svg;
 }

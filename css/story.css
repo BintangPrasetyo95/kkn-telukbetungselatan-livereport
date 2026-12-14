@@ -359,7 +359,7 @@
    Hues are jade, mint and cyan with lime accents and a touch of lilac. Only the date tile, the caption
    card and the logo pill are glass (backdrop blur); everything else is plain paint so the PNG matches. */
 #story[data-layout="frame"] {
-  --k: 0.75;              /* every part of the frame layout is drawn at this scale, anchored to its edge (also K in js/decor.js) */
+  --k: 0.75;              /* the top block (title, REPORT tag, shapes) is drawn at this scale, anchored top-left (also K in js/decor.js); the bottom is full size */
   --lime-a: #D9FF70;
   --lime-b: #A8EC4A;
   --bar-bg: #D8F5E9;
@@ -372,7 +372,7 @@
   background:
     /* jade washes from the top and bottom edges, behind the shapes and stickers; the middle stays the photo */
     linear-gradient(180deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 9%, rgba(20, 128, 106, .3) 15%, rgba(20, 128, 106, 0) 20%),
-    linear-gradient(0deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 10.5%, rgba(20, 128, 106, .3) 19%, rgba(20, 128, 106, 0) 26%);
+    linear-gradient(0deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 14%, rgba(20, 128, 106, .3) 25%, rgba(20, 128, 106, 0) 35%);
 }
 #story .decor {
   position: absolute;
@@ -419,15 +419,12 @@
 
 /* KKN Teluk Betung Selatan 2027: a pile of die-cut stickers (js/brand.js), with the report's details as
    sticker chips above it. Left side only; the date tile and the logos own the right. No glass here. */
-/* scaled about its bottom-left corner: the 740x296 box ends at y 1737, 40px above the bar (top 1777), so it shows at y 1515..1737 */
-#story .brand { position: absolute; left: 27px; top: 1441px; overflow: visible; transform: scale(var(--k)); transform-origin: 0 100%; }
+#story .brand { position: absolute; left: 36px; top: 1390px; overflow: visible; }  /* y 1390..1686, a gap above the bar at 1730 */
 #story .infos {
   position: absolute;
-  left: 33px;
-  bottom: 413px;           /* scaled about its bottom-left corner: at most two compact rows, ending at y 1507 just above the brand stickers */
-  width: calc(742px / var(--k));   /* 742px once scaled: stops short of the logo pill and date tile */
-  transform: scale(var(--k));
-  transform-origin: 0 100%;
+  left: 44px;
+  bottom: 540px;           /* at most two compact rows, ending at y 1380 just above the brand stickers */
+  width: 742px;            /* stops short of the logo pill and date tile */
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
@@ -466,11 +463,9 @@
 #story .bar {
   position: absolute;
   left: 0;
-  bottom: 0;
-  width: calc(1080px / var(--k));  /* 1080px once scaled, anchored at the bottom-left corner: it shows at y 1777..1920 */
+  top: 1730px;
+  width: 1080px;
   height: 190px;
-  transform: scale(var(--k));
-  transform-origin: 0 100%;
   display: flex;
   align-items: center;
   gap: 24px;
@@ -492,7 +487,7 @@
   transform: rotate(-4deg);
 }
 #story .ig-mark .icon { width: 60px; height: 60px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
-#story .ig-text { display: flex; flex-direction: column; min-width: 0; width: 800px; }  /* 600px once scaled: stops short of the date tile */
+#story .ig-text { display: flex; flex-direction: column; min-width: 0; width: 600px; }  /* stops short of the date tile at x 802 */
 #story .bar-handle {
   font-family: var(--display);
   font-weight: 800;
@@ -509,12 +504,10 @@
    Plain paint (no blur). It rises out of the bar. */
 #story[data-layout="frame"] .datetile {
   position: absolute;
-  left: 824px;             /* the 190x250 box is scaled about its bottom-right corner (1014, 1852): it rises out of the bar */
-  top: 1602px;
+  left: 802px;
+  top: 1580px;
   width: 190px;
   height: 250px;
-  transform: scale(var(--k));
-  transform-origin: 100% 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -601,9 +594,7 @@
 #story[data-layout="frame"] .logos {
   position: absolute;
   right: 0;
-  top: 1506px;
-  transform: scale(var(--k));
-  transform-origin: 100% 0;
+  top: 1390px;
   width: auto;
   max-height: none;
   padding: 12px 20px 12px 16px;
