@@ -90,13 +90,14 @@ const isWebKit = () => /iP(hone|ad|od)/.test(navigator.userAgent)
  * @param {HTMLImageElement} img
  * @param {number} [pad] in story px
  * @param {number} [k] resolution factor: 2 draws the photo at 2160x3840 for a high-quality export
+ * @param {[number, number]} [box] size of the picture in story px (default the whole story); a photo frame's inner box
  * @returns {Promise<{url: string, padUrl: string|null}|null>} object URLs of JPEGs, or null if it could not be drawn
  */
-async function coverPhoto(img, pad = 0, k = 1) {
+async function coverPhoto(img, pad = 0, k = 1, box = [STORY_W, STORY_H]) {
   try {
     await img.decode();
-    const W = STORY_W * k;
-    const H = STORY_H * k;
+    const W = Math.round(box[0] * k);
+    const H = Math.round(box[1] * k);
     const P = pad * k;
     const canvas = document.createElement('canvas');
     canvas.width = W;
@@ -236,6 +237,21 @@ async function buildExportCopy(story, track, overlay = false, k = 1, intro = fal
       if (photo.padUrl) track.urls.push(photo.padUrl);
       padUrl = photo.padUrl;
       /** @type {HTMLImageElement} */ (bg.querySelector('img')).src = photo.url;
+    }
+  }
+
+  // Documentation layout: each frame's photo is cropped to its own box once, so the copy never carries a full-size
+  // photo (up to three of them). This runs before the frost layers below clone the earlier children, so they get the scaled ones.
+  if (node.dataset.docs === 'true') {
+    for (const img of /** @type {NodeListOf<HTMLImageElement>} */ (node.querySelectorAll('.doc-photo img'))) {
+      const cs = getComputedStyle(img);
+      const box = /** @type {[number, number]} */ ([parseFloat(cs.width), parseFloat(cs.height)]);
+      const photo = await coverPhoto(img, 0, k, box);
+      note(photo ? `frame photo ${img.naturalWidth}x${img.naturalHeight} scaled to ${Math.round(box[0] * k)}x${Math.round(box[1] * k)}` : 'a frame photo could not be prepared: exporting it as it is');
+      if (photo) {
+        track.urls.push(photo.url);
+        img.src = photo.url;
+      }
     }
   }
 

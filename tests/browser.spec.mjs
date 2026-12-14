@@ -2385,3 +2385,190 @@ test('docs editor: a clip chosen for the Frame does not turn the Documentation P
     assert.equal(await p.locator('#download').textContent(), 'Download overlay PNG', 'the clip is still there for the Frame');
   });
 });
+
+// ---------- docs layout: PNG export ----------
+
+/** A solid-colour PNG, made inside the throwaway page. */
+async function solidPng(w, h, color) {
+  const b64 = await page.evaluate(({ w, h, color }) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d');
+    g.fillStyle = color; g.fillRect(0, 0, w, h);
+    return c.toDataURL('image/png').split(',')[1];
+  }, { w, h, color });
+  return Buffer.from(b64, 'base64');
+}
+const SOLIDS = [['red', [255, 0, 0]], ['green', [0, 200, 0]], ['blue', [0, 0, 255]]];
+const pngFile = (name, buffer) => ({ name, mimeType: 'image/png', buffer });
+const solidFiles = async (n) => Promise.all(SOLIDS.slice(0, n).map(async ([name, c]) => pngFile(`${name}.png`, await solidPng(400, 600, `rgb(${c.join(',')})`))));
+
+/** Chooses the Documentation layout and the photos, and waits until the preview and its logos are ready. */
+async function openDocs(p, files) {
+  await p.selectOption('#layout', 'docs');
+  await p.setInputFiles('[name=photos]', files);
+  await p.waitForFunction((n) => { const is = [...document.querySelectorAll('#story .doc-photo img')]; return is.length === n && is.every((i) => i.src.startsWith('blob:') && i.complete && i.naturalWidth > 0); }, files.length);
+  await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+    && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+}
+
+/** Mean RGB of a 9x9 patch around each point (PNG pixels). */
+async function patchMeans(buf, points) {
+  const rects = await pngRects(buf, points.map(([x, y]) => [x - 4, y - 4, 9, 9]));
+  return rects.map(({ data }) => {
+    const n = data.length / 4; const m = [0, 0, 0, 0];
+    for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 4; c++) m[c] += data[i + c] / n;
+    return m;
+  });
+}
+const near = (px, want, tol = 40) => want.every((v, i) => Math.abs(px[i] - v) <= tol);
+const frameCentres = (n, s = 1) => docFrames(n).map((f) => [Math.round((f.x + f.w / 2) * s), Math.round((f.y + f.h / 2) * s)]);
+
+test('docs export: standard and High sizes, each photo drawn in its own frame', async () => {
+  for (const n of [1, 2, 3]) {
+    const files = await solidFiles(n);
+    await withEditor({}, async (p) => {
+      await openDocs(p, files);
+      const { buf } = await exportViaButton(p, 40000);
+      assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+      const means = await patchMeans(buf, frameCentres(n));
+      means.forEach((px, i) => assert.ok(near(px, SOLIDS[i][1]) && px[3] > 254, `${n} photos: frame ${i} is ${SOLIDS[i][0]} in the PNG: ${px.map(Math.round)}`));
+      assert.equal(await p.locator('#notice').isVisible(), false);
+    });
+  }
+  const files = await solidFiles(3);
+  await withEditor({}, async (p) => {
+    await openDocs(p, files);
+    await p.selectOption('#quality', '2');
+    const { buf } = await exportViaButton(p, 40000);
+    assert.deepEqual(pngSize(buf), { width: 2160, height: 3840 });
+    const means = await patchMeans(buf, frameCentres(3, 2));
+    means.forEach((px, i) => assert.ok(near(px, SOLIDS[i][1]) && px[3] > 254, `High: frame ${i} is ${SOLIDS[i][0]}: ${px.map(Math.round)}`));
+    assert.equal(await p.locator('#notice').isVisible(), false, 'no fallback notice: the high size worked');
+  });
+});
+
+test('docs export: the sticker, bar, date tile and logo pill are in the PNG next to the photos', async () => {
+  const files = await solidFiles(3);
+  await withEditor({}, async (p) => {
+    await openDocs(p, files);
+    await p.waitForSelector('#story .datetile.has3d img.dt-3d', { timeout: 15000 });
+    const where = await p.evaluate(() => {
+      const story = document.getElementById('story').getBoundingClientRect();
+      const k = 1080 / story.width;
+      const r = (q) => { const b = document.querySelector('#story ' + q).getBoundingClientRect(); return [(b.left - story.left) * k, (b.top - story.top) * k, b.width * k, b.height * k]; };
+      return { brand: r('.brand'), tag: r('.tag-lime'), tile: r('.datetile img.dt-3d'), logos: r('.logos'), tagText: document.querySelector('#story .tag-lime').textContent };
+    });
+    assert.equal(where.tagText, 'DOKUMENTASI');
+    const { buf } = await exportViaButton(p, 40000);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    const sb = where.brand[2] / 740;
+    const tagRect = [Math.round(where.tag[0] + 30), Math.round(where.tag[1] + 8), Math.round(where.tag[2] - 60), Math.round(where.tag[3] - 20)];
+    const [bar, brand, tag, tile] = await pngRects(buf, [
+      [20, 1800, 60, 100],
+      [Math.round(where.brand[0] + 26 * sb), Math.round(where.brand[1] + 50 * sb), Math.round(32 * sb), Math.round(66 * sb)],
+      tagRect,
+      [Math.round(where.tile[0]), Math.round(where.tile[1]), Math.round(where.tile[2]), Math.round(where.tile[3])],
+    ]);
+    assert.ok(bar.data.filter((_, i) => i % 4 === 3).every((a) => a === 255), 'the bar is opaque');
+    assert.ok(medianRgb(bar).every((v) => v > 200), `the bar is pale: ${medianRgb(bar)}`);
+    const lime = (r) => { let n = 0; for (let i = 0; i < r.data.length; i += 4) if (r.data[i] > 150 && r.data[i + 1] > 220 && r.data[i + 2] < 140) n++; return n; };
+    assert.ok(lime(brand) > 0.5 * brand.w * brand.h, `the KKN sticker is lime: ${lime(brand)}`);
+    assert.ok(lime(tag) > 0.08 * tag.w * tag.h, `the DOKUMENTASI tag is lime, not a photo: ${lime(tag)}`);
+    for (const [, c] of SOLIDS) {
+      const m = medianRgb(tag);
+      assert.ok(!near(m, c), `no photo colour under the tag: ${m}`);
+    }
+    let cream = 0;
+    for (let k = 0; k < tile.data.length; k += 4) {
+      const r = tile.data[k]; const g = tile.data[k + 1]; const b = tile.data[k + 2];
+      if (r > 225 && g > 210 && r - b > 12 && r - b < 110) cream++;
+    }
+    assert.ok(cream > 150, `the 3D date tile is in the PNG: ${cream} px`);
+    for (const px of await logoChipFill(p, buf)) assert.ok(px.every((v) => v > 225), `a logo chip is white in the PNG: ${px}`);
+    for (const n of await logoInk(p, buf)) assert.ok(n > 30, `logo artwork is in the PNG: ${n}`);
+  });
+});
+
+test('docs export: the PNG is taken at rest and without the entrance lettering while the preview is mid-entrance', async () => {
+  const files = await solidFiles(3);
+  await withEditor(MOTION, async (p) => {
+    await openDocs(p, files);
+    await entranceOver(p);
+    await p.click('#replay-intro');
+    await p.waitForFunction(() => document.getElementById('story').dataset.intro === 'playing', null, { timeout: 5000 });
+    assert.equal(await p.locator('#story .intro').count() > 0, true, 'the preview has the lettering in it');
+    const { buf } = await exportViaButton(p, 40000);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    const means = await patchMeans(buf, frameCentres(3));
+    means.forEach((px, i) => assert.ok(near(px, SOLIDS[i][1]) && px[3] > 254, `frame ${i} shows its photo, not the entrance: ${px.map(Math.round)}`));
+    // the frames sit where the geometry says, tilt and all: a corner just inside the tilted top frame is photo, just outside is not
+    const top = docFrames(3)[0];
+    const edge = await patchMeans(buf, [[Math.round(top.x + 40), Math.round(top.y - 60)]]);
+    assert.ok(!near(edge[0], SOLIDS[0][1]), `just above the top frame is not photo: ${edge[0].map(Math.round)}`);
+  });
+});
+
+test('docs export: three 4000x6000 photos export in under 5 s, scaled per frame, and every object URL made for it is revoked', async () => {
+  const big = await makeJpeg(4000, 6000);
+  const files = [jpegFile('a.jpg', big), jpegFile('b.jpg', big), jpegFile('c.jpg', big)];
+  await withEditor({
+    setup: async (_c, p) => {
+      await p.addInitScript(() => {
+        window.__made = new Map();
+        window.__gone = new Set();
+        const make = URL.createObjectURL.bind(URL);
+        URL.createObjectURL = (b) => { const u = make(b); window.__made.set(u, b); return u; };
+        const drop = URL.revokeObjectURL.bind(URL);
+        URL.revokeObjectURL = (u) => { window.__gone.add(u); drop(u); };
+      });
+    },
+  }, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    await p.setInputFiles('[name=photos]', files);
+    await p.waitForFunction(() => { const is = [...document.querySelectorAll('#story .doc-photo img')]; return is.length === 3 && is.every((i) => i.src.startsWith('blob:') && i.complete && i.naturalWidth === 4000); }, null, { timeout: 30000 });
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    const before = await p.evaluate(() => [...window.__made.keys()]);
+    const t0 = Date.now();
+    const { buf } = await exportViaButton(p, 40000);
+    const ms = Date.now() - t0;
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    assert.ok(ms < 5000, `three 4000x6000 photos exported in ${ms} ms`);
+    const made = await p.evaluate(async (before) => {
+      const out = [];
+      for (const [u, b] of window.__made) {
+        if (before.includes(u)) continue;
+        const dims = b.type.startsWith('image/') && b.type !== 'image/svg+xml' ? await createImageBitmap(b).then((m) => [m.width, m.height]).catch(() => null) : null;
+        out.push({ type: b.type, size: b.size, dims, revoked: window.__gone.has(u) });
+      }
+      return out;
+    }, before);
+    // the PNG handed to the download keeps its own URL for 60 s by design; everything else is the export's
+    const leaked = made.filter((m) => m.type !== 'image/png' && !m.revoked);
+    const jpegs = made.filter((m) => m.type === 'image/jpeg');
+    assert.ok(jpegs.length >= 3, `the export made scaled JPEGs, one per photo: ${JSON.stringify(made)}`);
+    for (const j of jpegs) assert.ok(j.dims && j.dims[0] <= 1080 && j.dims[1] <= 1920, `a scaled picture, not the 4000x6000 original: ${JSON.stringify(j)}`);
+    assert.deepEqual(leaked, [], 'everything the export created was revoked');
+  });
+});
+
+test('docs export: a clip loaded for the Frame, then the Documentation layout, still exports the full picture with the photos', async () => {
+  const clip = await makeClip(1);
+  const files = await solidFiles(3);
+  await withEditor({}, async (p) => {
+    await loadClip(p, clip);
+    await openDocs(p, files);
+    assert.equal(await p.locator('#story video').count(), 0);
+    const { buf } = await exportViaButton(p, 40000);
+    assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
+    const means = await patchMeans(buf, [...frameCentres(3), [540, 1500]]);
+    means.slice(0, 3).forEach((px, i) => assert.ok(near(px, SOLIDS[i][1]) && px[3] > 254, `frame ${i} is drawn, not a transparent overlay: ${px.map(Math.round)}`));
+    assert.equal(Math.round(means[3][3]), 255, 'the canvas is opaque between the photos and the bar: the background is in the PNG');
+    // and back on the Frame the clip is still an overlay
+    await p.selectOption('#layout', 'frame');
+    await p.waitForSelector('#story .bg video');
+    const { px } = await alphaAt(p, '__exportOverlay', [[540, 900]]);
+    assert.equal(px[0][3], 0, 'the Frame overlay is still transparent');
+  });
+});
