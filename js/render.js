@@ -246,12 +246,14 @@ function renderFrame(root, report) {
   root.appendChild(hero);
 
   const infos = buildInfoStickers(report);
-  if (infos) root.appendChild(infos);
+  if (infos) { infos.dataset.float = 'chips'; root.appendChild(infos); }
   root.appendChild(buildBrand());
   root.appendChild(buildBar(report));
   const tile = buildDateTile(report.date);
-  if (tile) root.appendChild(tile);
-  root.appendChild(buildLogos());
+  if (tile) { tile.dataset.float = 'tile'; root.appendChild(tile); }
+  const logos = buildLogos();
+  logos.dataset.float = 'logos';
+  root.appendChild(logos);
 }
 
 /**

@@ -2,6 +2,7 @@
 import { defaultReport } from './model.js';
 import { renderStory, logosSettled } from './render.js';
 import { calendarReady } from './calendar3d.js';
+import { restFloats, startFloating } from './float.js';
 import { pickFormat, recordVideo, MAX_SECONDS } from './videoexport.js';
 
 const STORY_W = 1080;
@@ -187,6 +188,7 @@ async function buildExportCopy(story, track, overlay = false) {
   // document, so getElementById still finds the live one; the copy is removed after export.
   node.classList.add('story-export');
   node.style.transform = 'none';
+  restFloats(node);   // the copy shows every asset at rest, whatever pose the preview is in
   if (overlay) {
     node.style.background = 'transparent';
     node.querySelector('.bg')?.remove();
@@ -278,14 +280,8 @@ async function buildExportCopy(story, track, overlay = false) {
   return node;
 }
 
-/**
- * Renders the story to a 1080x1920 PNG. Waits for Inter first, otherwise the export
- * would be drawn in the fallback font.
- * @param {HTMLElement} story
- * @param {{overlay?: boolean}} [opts] overlay: the template alone, transparent, without the photo or clip
- * @returns {Promise<Blob>}
- */
-export async function exportPng(story, opts = {}) {
+/** Everything an export needs before it snapshots the page: web fonts, logos and the 3D calendar. */
+async function readyForExport() {
   try {
     // Kick the load explicitly: fonts.ready alone resolves at once if layout has not requested the font yet.
     await Promise.all([
@@ -308,13 +304,109 @@ export async function exportPng(story, opts = {}) {
   // Logo chips stay hidden until their image loads; do not snapshot them half way (bounded wait).
   await logosSettled();
   await Promise.race([calendarReady(), new Promise((r) => setTimeout(r, 5000))]); // the 3D calendar, if it is on its way
+}
 
+/**
+ * Renders the story to a 1080x1920 PNG, assets at rest. Waits for the fonts first, otherwise the export
+ * would be drawn in the fallback font.
+ * @param {HTMLElement} story
+ * @param {{overlay?: boolean}} [opts] overlay: the template alone, transparent, without the photo or clip
+ * @returns {Promise<Blob>}
+ */
+export async function exportPng(story, opts = {}) {
+  await readyForExport();
+  const toPng = window.htmlToImage.toPng;
   const track = { host: null, urls: [] };
   try {
     const node = await buildExportCopy(story, track, Boolean(opts.overlay));
     const options = { width: STORY_W, height: STORY_H, pixelRatio: 1, style: { transform: 'none' } };
     if (isWebKit()) await toPng(node, options); // first WebKit render comes out without images
     return dataUrlToBlob(await toPng(node, options));
+  } finally {
+    track.host?.remove();
+    track.urls.forEach((u) => URL.revokeObjectURL(u));
+  }
+}
+
+/**
+ * The order the template is painted in, cut into layers for the video. A `float` layer is one asset that moves (see
+ * js/float.js); a `sel` layer is still artwork. Statics that nothing floats over are drawn together; the order is
+ * the page's own paint order, so the result is the same picture as the single overlay PNG, just in pieces.
+ */
+const LAYER_PLAN = [
+  { name: 'scrim', sel: ['.scrim'] },
+  { float: 'clothA' }, { float: 'clothB' }, { float: 'giants' }, { float: 'confettiA' }, { float: 'confettiB' },
+  { name: 'top', sel: ['.dish', '.hero'] },        // the glass dish tints the title's backdrop; the title stays steady
+  { float: 'clothLow' },
+  { name: 'lowdeco', sel: ['.low-static'] },
+  { float: 'ring' }, { float: 'chips' }, { float: 'kkn' }, { float: 'burst' }, { float: 'ribbon' }, { float: 'sparkles' },
+  { name: 'bar', sel: ['.bar'] },                  // flush to three edges: it never moves
+  { float: 'tile' }, { float: 'logos' },
+];
+/** Room around a moving layer for its swing, its rotation and a sticker's drop shadow. */
+const LAYER_PAD = 48;
+
+/**
+ * The template cut into layers (each a transparent bitmap with the place it is drawn at), for the video export, so
+ * the compositor can move the floating assets a little on every frame.
+ * @param {HTMLElement} story
+ * @param {(done: number, total: number) => void} [onStep]
+ * @returns {Promise<{layers: {name: string, float: string|null, x: number, y: number, w: number, h: number, cx: number, cy: number, bitmap: ImageBitmap}[], blurRect: {x: number, y: number, w: number, h: number}|null}>}
+ */
+export async function exportLayers(story, onStep) {
+  await readyForExport();
+  const { toPng, getFontEmbedCSS } = window.htmlToImage;
+  const track = { host: null, urls: [] };
+  try {
+    const node = await buildExportCopy(story, track, true);
+    const nodeBox = node.getBoundingClientRect();
+    // the fonts are worked out once and reused by every layer (each toPng would otherwise redo them)
+    const fontEmbedCSS = await getFontEmbedCSS(node);
+    const masks = [...node.querySelectorAll('mask')];   // a hidden root would hide the mask's own content, and with it the layer
+    const plan = LAYER_PLAN.map((step) => {
+      const els = step.float
+        ? [...node.querySelectorAll(`[data-float="${step.float}"]`)]
+        : step.sel.flatMap((s) => [...node.querySelectorAll(s)]);
+      const rects = els.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      return { step, els, rects };
+    }).filter((p) => p.rects.length);
+
+    const layers = [];
+    let done = 0;
+    for (const { step, els, rects } of plan) {
+      const left = Math.min(...rects.map((r) => r.left)) - nodeBox.left;
+      const top = Math.min(...rects.map((r) => r.top)) - nodeBox.top;
+      const right = Math.max(...rects.map((r) => r.right)) - nodeBox.left;
+      const bottom = Math.max(...rects.map((r) => r.bottom)) - nodeBox.top;
+      const pad = step.float ? LAYER_PAD : 0;
+      const x = Math.max(0, Math.floor(left - pad));
+      const y = Math.max(0, Math.floor(top - pad));
+      const w = Math.min(STORY_W, Math.ceil(right + pad)) - x;
+      const h = Math.min(STORY_H, Math.ceil(bottom + pad)) - y;
+      done++;
+      if (w <= 0 || h <= 0) continue;
+      // only this layer is visible: hide the root, then show the layer (its children inherit it)
+      node.style.visibility = 'hidden';
+      for (const m of masks) m.style.visibility = 'visible';
+      for (const e of els) /** @type {HTMLElement} */ (e).style.visibility = 'visible';
+      const options = { width: w, height: h, pixelRatio: 1, fontEmbedCSS, style: { transform: `translate(${-x}px, ${-y}px)`, overflow: 'visible' } };   // the root is resized to the crop: let its content show
+      if (isWebKit() && !layers.length) await toPng(node, options); // first WebKit render comes out without images
+      const url = await toPng(node, options);
+      for (const e of els) /** @type {HTMLElement} */ (e).style.visibility = '';
+      for (const m of masks) m.style.visibility = '';
+      node.style.visibility = '';
+      layers.push({
+        name: step.name || step.float, float: step.float || null, x, y, w, h,
+        cx: (left + right) / 2, cy: (top + bottom) / 2,
+        bitmap: await createImageBitmap(dataUrlToBlob(url)),
+      });
+      onStep?.(done, plan.length);
+    }
+    const pill = node.querySelector('.logos')?.getBoundingClientRect();
+    const blurRect = pill && pill.width > 0
+      ? { x: pill.left - nodeBox.left, y: pill.top - nodeBox.top, w: pill.width, h: pill.height }
+      : null;
+    return { layers, blurRect };
   } finally {
     track.host?.remove();
     track.urls.forEach((u) => URL.revokeObjectURL(u));
@@ -590,16 +682,10 @@ function init() {
     showError('');
     showNotice('Preparing the template...');
     try {
-      const overlay = await createImageBitmap(await exportPng(story, { overlay: true }));
-      const s = story.getBoundingClientRect();
-      const k = STORY_W / s.width;
-      const pill = story.querySelector('.logos')?.getBoundingClientRect();
-      const blurRect = pill && pill.width > 0
-        ? { x: (pill.left - s.left) * k, y: (pill.top - s.top) * k, w: pill.width * k, h: pill.height * k }
-        : null;
+      const { layers, blurRect } = await exportLayers(story, (i, n) => showNotice(`Preparing the template... ${i}/${n}`));
       const { blob, cut } = await recordVideo({
         src: videoUrl,
-        overlay,
+        layers,
         blurRect,
         format,
         signal: controller.signal,
@@ -627,8 +713,14 @@ function init() {
   // Test and debugging hook: render an arbitrary Report into the story.
   window.__render = (report) => renderStory(story, report);
   window.__exportOverlay = () => exportPng(story, { overlay: true });   // tests: the transparent template
+  window.__exportLayers = () => exportLayers(story);                    // tests: the template cut into layers
+
+  const floating = startFloating(story);
+  form.addEventListener('input', floating.now);   // fresh nodes after a re-render go straight to their pose
+  form.addEventListener('change', floating.now);
 
   update();
+  floating.now();
   fit();
 }
 

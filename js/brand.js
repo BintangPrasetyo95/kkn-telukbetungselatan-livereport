@@ -15,6 +15,13 @@ function svg(tag, attrs = {}, text) {
 const JADE_DEEP = '#0B3D33';
 const SPARKLE = 'M0 -1 C.12 -.3 .3 -.12 1 0 C.3 .12 .12 .3 0 1 C-.12 .3 -.3 .12 -1 0 C-.3 -.12 -.12 -.3 0 -1Z';
 
+/** Wraps a sticker so it can float: the wrapper's transform is used by js/float.js and by nothing else. */
+function floating(id, child) {
+  const g = svg('g', { 'data-float': id });
+  g.appendChild(child);
+  return g;
+}
+
 function sparkle(x, y, size, fill = '#FFFFFF') {
   return svg('path', { d: SPARKLE, transform: `translate(${x} ${y}) scale(${size})`, fill });
 }
@@ -54,7 +61,10 @@ export function buildBrand() {
     svg('path', { d: 'M14 180 H706 L678 222 L706 264 H14 L42 222 Z', fill: JADE_DEEP, stroke: '#FFFFFF', 'stroke-width': 9, 'stroke-linejoin': 'round' }),
     svg('text', { x: 360, y: 236, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 800, 'font-size': 38, fill: '#FFFFFF', textLength: 580, lengthAdjust: 'spacingAndGlyphs' }, 'TELUK BETUNG SELATAN'),
   );
-  root.appendChild(ribbon);
+  // each sticker sits in a data-float wrapper (js/float.js moves it); the PERIODE tag rides with the ribbon it is tucked under
+  const ribbonGroup = svg('g', { 'data-float': 'ribbon' });
+  ribbonGroup.appendChild(ribbon);
+  root.appendChild(ribbonGroup);
 
   // KKN tag
   const tag = svg('g', { transform: 'rotate(-5 190 80)', filter: 'url(#lr-sticker-shadow)' });
@@ -62,7 +72,7 @@ export function buildBrand() {
     svg('rect', { x: 16, y: 14, width: 372, height: 138, rx: 32, fill: 'url(#lr-lime)', stroke: '#FFFFFF', 'stroke-width': 10 }),
     svg('text', { x: 202, y: 120, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 106, fill: JADE_DEEP, textLength: 300, lengthAdjust: 'spacingAndGlyphs' }, 'KKN'),
   );
-  root.appendChild(tag);
+  root.appendChild(floating('kkn', tag));
 
   // 2027 starburst
   const burst = svg('g', { transform: 'rotate(9 580 84)', filter: 'url(#lr-sticker-shadow)' });
@@ -70,7 +80,7 @@ export function buildBrand() {
     svg('polygon', { points: starburst(580, 84, 98, 80, 14), fill: 'url(#lr-mintstar)', stroke: JADE_DEEP, 'stroke-width': 6, 'stroke-linejoin': 'round' }),
     svg('text', { x: 580, y: 102, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 50, fill: JADE_DEEP, textLength: 124, lengthAdjust: 'spacingAndGlyphs' }, '2027'),
   );
-  root.appendChild(burst);
+  root.appendChild(floating('burst', burst));
 
   // PERIODE 1: a luggage-tag card (punched hole, mint face, deep jade edge) with a big plain number,
   // tucked under the ribbon's right end, over its edge but clear of its lettering
@@ -81,8 +91,10 @@ export function buildBrand() {
     svg('text', { x: 557, y: 282, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 800, 'font-size': 26, fill: JADE_DEEP, textLength: 122, lengthAdjust: 'spacingAndGlyphs' }, 'PERIODE'),
     svg('text', { x: 654, y: 286, 'text-anchor': 'middle', 'font-family': 'Unbounded, Inter, sans-serif', 'font-weight': 900, 'font-size': 38, fill: JADE_DEEP }, '1'),
   );
-  root.appendChild(period);
+  ribbonGroup.appendChild(period);
 
-  root.append(sparkle(430, 30, 20), sparkle(468, 150, 11, '#D9FF70'), sparkle(24, 282, 16), sparkle(724, 168, 18));
+  const sparkles = svg('g', { 'data-float': 'sparkles' });
+  sparkles.append(sparkle(430, 30, 20), sparkle(468, 150, 11, '#D9FF70'), sparkle(24, 282, 16), sparkle(724, 168, 18));
+  root.appendChild(sparkles);
   return root;
 }

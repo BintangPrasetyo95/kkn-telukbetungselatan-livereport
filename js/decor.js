@@ -202,7 +202,7 @@ function throughPoints(ctrl, per = 16) {
  * @param {number} width strip width in px
  * @returns {SVGElement}
  */
-function clothAlong(ctrl, rnd, width) {
+function clothAlong(ctrl, rnd, width, id) {
   const TAU = Math.PI * 2; const D = Math.PI / 180;
   const N = 240;
   const u = (a, b) => a + (b - a) * rnd();
@@ -251,7 +251,7 @@ function clothAlong(ctrl, rnd, width) {
   const face = blurSeries(facing, 3); const shade = blurSeries(lit, 2);
   quads.forEach((q, i) => { q.c = mixRgb(clothRamp(shade[i], CLOTH_BACK), clothRamp(shade[i], CLOTH_BASE), smooth01(-0.12, 0.12, face[i])); });
   quads.sort((p, q) => p.d - q.d);
-  const g = node('g', { class: 'cloth', 'data-from': ctrl[0].join(','), 'data-to': ctrl[ctrl.length - 1].join(',') });
+  const g = node('g', { class: 'cloth', 'data-float': id, 'data-from': ctrl[0].join(','), 'data-to': ctrl[ctrl.length - 1].join(',') });
   for (const q of quads) {
     const color = `rgb(${q.c.map((v) => Math.round(v)).join(',')})`;
     g.appendChild(node('polygon', {
@@ -277,10 +277,10 @@ function clothStrips(seed) {
   const rnd = seededRandom(seed);
   const j = (v, a = 14) => Math.round(v + (rnd() - 0.5) * 2 * a);
   const top = [
-    clothAlong([[-80, j(262)], [j(140), j(292)], [j(400), j(286)], [j(650), j(262)], [j(770), j(176)], [j(748), j(60)], [j(800), -80]], rnd, 40),
-    clothAlong([[j(850), -80], [j(884), j(80)], [j(912), j(210)], [j(976), j(274)], [j(1050), j(196)], [j(1010), j(96)], [1160, j(34)]], rnd, 38),
+    clothAlong([[-80, j(262)], [j(140), j(292)], [j(400), j(286)], [j(650), j(262)], [j(770), j(176)], [j(748), j(60)], [j(800), -80]], rnd, 40, 'clothA'),
+    clothAlong([[j(850), -80], [j(884), j(80)], [j(912), j(210)], [j(976), j(274)], [j(1050), j(196)], [j(1010), j(96)], [1160, j(34)]], rnd, 38, 'clothB'),
   ];
-  const bottom = clothAlong([[-80, j(1712)], [j(220), j(1722)], [j(520), j(1706)], [j(770), j(1694)], [j(870), j(1600)], [j(960), j(1498)], [1160, j(1436)]], rnd, 40);
+  const bottom = clothAlong([[-80, j(1712)], [j(220), j(1722)], [j(520), j(1706)], [j(770), j(1694)], [j(870), j(1600)], [j(960), j(1498)], [1160, j(1436)]], rnd, 40, 'clothLow');
   return { top, bottom };
 }
 
@@ -301,7 +301,9 @@ function topCluster(H) {
   const { cube, star, coin, blob, ring, pearl, spiral } = shifted;
   const X = (x) => Math.round(x / K);
   const y = (f) => Math.round((1 - f) * H); // positions are mirrored top-to-bottom; the shapes themselves keep their lighting
-  return [
+  // three groups in paint order, so each can float on its own (js/float.js): the long swooshes and giant shapes,
+  // then two sets of small confetti, which stay above the giants exactly as before
+  const giants = [
     // long swooshes cross the block
     tube(`M${X(-60)} ${y(0.26)} C${X(180)} ${y(-0.1)} ${X(340)} ${y(0.62)} ${X(580)} ${y(0.24)} S${X(920)} ${y(0.34)} ${X(1140)} ${y(0.02)}`, 56),
     tube(`M${X(-40)} ${y(0.98)} C${X(240)} ${y(0.64)} ${X(600)} ${y(1.16)} ${X(1120)} ${y(0.7)}`, 46, 'lr-holo-b'),
@@ -313,15 +315,23 @@ function topCluster(H) {
     ring(1080, y(0.9), 240, 180, -14, 76, 'lr-holo-b', 'lr-holo-c'),
     // spiral spring
     spiral(930, y(0.8), 80, 3, 16),
-    // NOT huge: small confetti scattered everywhere
+  ];
+  // NOT huge: small confetti scattered everywhere
+  const confettiA = [
     cube(380, y(0.46), 34, 14), cube(760, y(0.5), 28, -12), cube(250, y(0.1), 30, 20), cube(660, y(0.97), 30, 6), cube(120, y(0.62), 36, -8), cube(900, y(0.62), 32, 16),
     star(450, y(0.93), 30, 14, 'lr-holo-b'), star(215, y(0.3), 24, 0), star(640, y(0.4), 22, 20), star(800, y(0.2), 28, -14),
     star(480, y(0.3), 18, 0), star(990, y(0.97), 22, 10), star(330, y(0.62), 26, 8), star(70, y(0.5), 30, -10), star(780, y(0.76), 22, 0),
+  ];
+  const confettiB = [
     blob(440, y(0.78), 30, 10), blob(920, y(0.42), 28, -16), blob(190, y(0.5), 26, 24),
     pearl(446, y(0.14), 18), pearl(690, y(0.44), 14), pearl(330, y(0.4), 16), pearl(980, y(0.6), 20), pearl(120, y(0.24), 14),
     pearl(570, y(0.28), 10), pearl(860, y(0.64), 12), pearl(40, y(0.7), 16), pearl(780, y(0.98), 14), pearl(400, y(0.75), 10), pearl(620, y(0.7), 18),
   ];
+  return { giants, confettiA, confettiB };
 }
+
+/** A wrapper that js/float.js moves: its transform attribute is used by nothing else. */
+const floating = (id, children) => node('g', { 'data-float': id }, children);
 
 /** The default ribbon seed: the same ribbons every time unless the user shuffles them. */
 export const DEFAULT_SEED = 7;
@@ -377,12 +387,15 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
   // the dish sits OVER the cluster and tints it deep jade, so the white title keeps its contrast
   const dishR = Math.round(H / 2);
   const dishY = H - dishR;
-  const dish = node('g', {}, [
+  const dish = node('g', { class: 'dish' }, [
     node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'url(#lr-dish)', mask: 'url(#lr-dish-mask)' }),
     node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2.5 }),
     node('ellipse', { cx: 330, cy: dishY, rx: 610, ry: dishR - 48, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.22, 'stroke-width': 2 }),
   ]);
 
+  const cluster = topCluster(H / K);
+  // each cluster group carries its own scale(K) inside a floating wrapper, so the wrapper moves in canvas px
+  const scaled = (items) => node('g', { transform: `scale(${K})` }, items);
   svg.append(
     defs(),
     fadeGrad,
@@ -392,14 +405,17 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
     dishSide,
     dishMask,
     node('g', { mask: 'url(#lr-cloth-mask)' }, cloth.top),
-    node('g', { mask: 'url(#lr-top-fade)' }, [node('g', { transform: `scale(${K})` }, topCluster(H / K)), dish]),
+    node('g', { mask: 'url(#lr-top-fade)' }, [floating('giants', [scaled(cluster.giants)]), floating('confettiA', [scaled(cluster.confettiA)]), floating('confettiB', [scaled(cluster.confettiB)]), dish]),
     // the orange cloth along the lower part runs behind the bottom shapes
     cloth.bottom,
-    // bottom left: a diagonal bar (full size: only the top block is scaled)
-    bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
-    // bottom right, partly behind the date tile: a ring and a pearl
-    pearl(1000, 1850, 66),
-    ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c'),
+    // bottom left: a diagonal bar (full size: only the top block is scaled), and a pearl hidden under the Instagram
+    // bar's lower edge. Both stay put; the video export draws them together with the bar.
+    node('g', { class: 'low-static' }, [
+      bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
+      pearl(1000, 1850, 66),
+    ]),
+    // bottom right, partly behind the date tile: a ring
+    floating('ring', [ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c')]),
   );
   return svg;
 }

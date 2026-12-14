@@ -34,7 +34,8 @@ let page;
 before(async () => {
   server = await startServer();
   browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 1080, height: 1920 } });
+  // reduced motion: the assets float on the live page, and these tests measure exact positions, so they see the layout at rest
+  page = await browser.newPage({ viewport: { width: 1080, height: 1920 }, reducedMotion: 'reduce' });
   await routeThree(page);   // three.js comes from a CDN link; tests answer it from node_modules
   await page.goto(server.url + '/');
   await page.waitForFunction(() => typeof window.__render === 'function');
@@ -261,7 +262,7 @@ test('frame: structure, constant texts and logos', async () => {
   assert.equal(await page.locator('#story .hero-title').evaluate((e) => e.textContent.includes('Live')), true, 'script word');
   assert.equal(await page.locator('#story .logos .logo').count(), 3);
   // the brand is a sticker pile, not a glass card
-  assert.deepEqual(await page.locator('#story .brand text').allTextContents(), ['TELUK BETUNG SELATAN', 'KKN', '2027', 'PERIODE', '1']);
+  assert.deepEqual(await page.locator('#story .brand text').allTextContents(), ['TELUK BETUNG SELATAN', 'PERIODE', '1', 'KKN', '2027']);
   assert.equal(await page.locator('#story .cardcap').count(), 0);
   // earlier chrome is gone
   for (const sel of ['.band', '.window', '.strip', '.plate', '.sticker', '.top', '.card', '.stage', '.cardcap']) assert.equal(await page.locator('#story ' + sel).count(), 0, sel);
@@ -339,7 +340,7 @@ test('frame: three long orange cloth strips run behind the green assets and off 
       };
     });
     const cluster = kids.findIndex((n) => n.getAttribute('mask') === 'url(#lr-top-fade)');
-    const bar = kids.findIndex((n) => n.tagName === 'g' && !n.classList.contains('cloth') && n.querySelector(':scope > polyline')); // the glass bar bottom left
+    const bar = kids.findIndex((n) => n.classList.contains('low-static')); // the glass bar bottom left and the pearl
     const hero = document.querySelector('#story .hero');
     const decorBeforeText = !!(svg.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING);
     return { clothes, cluster, bar, decorBeforeText, html: svg.innerHTML };
@@ -932,7 +933,7 @@ test('safe zone: very long dateText and program stay inside the card and safe zo
 const DESKTOP = { width: 1280, height: 900 };
 
 async function openEditor({ viewport = DESKTOP, setup, waitUntil = 'load', fixedTime, contextOptions = {} } = {}) {
-  const context = await browser.newContext({ viewport, acceptDownloads: true, ...contextOptions });
+  const context = await browser.newContext({ viewport, acceptDownloads: true, reducedMotion: 'reduce', ...contextOptions });
   await routeThree(context);
   const p = await context.newPage();
   if (fixedTime) await p.clock.setFixedTime(fixedTime);
@@ -1576,7 +1577,21 @@ test('video: export records the clip with the template on top', async () => {
       const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
       const g = c.getContext('2d'); g.drawImage(v, 0, 0);
       const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data).slice(0, 3);
-      return { duration, size: [v.videoWidth, v.videoHeight], clip: at(120, 1000), bar: at(950, 1900), clip2: at(980, 1000) };
+      // a second frame, a good while later: what floats has moved, what is meant to be still has not
+      v.currentTime = Math.min(1.6, duration - 0.3);
+      await new Promise((r) => { v.onseeked = r; });
+      const c2 = document.createElement('canvas'); c2.width = v.videoWidth; c2.height = v.videoHeight;
+      const g2 = c2.getContext('2d'); g2.drawImage(v, 0, 0);
+      const diff = (x, y, w, h) => {
+        const a = g.getImageData(x, y, w, h).data; const b = g2.getImageData(x, y, w, h).data; let n = 0;
+        for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 60) n++;
+        return n;
+      };
+      return {
+        duration, size: [v.videoWidth, v.videoHeight], clip: at(120, 1000), bar: at(950, 1900), clip2: at(980, 1000),
+        moved: { kkn: diff(60, 1400, 340, 150), tile: diff(810, 1600, 170, 200), logos: diff(830, 1400, 200, 90) },
+        still: { bar: diff(0, 1775, 760, 120), title: diff(60, 160, 600, 90) },
+      };
     }, bytes.toString('base64'));
     assert.deepEqual(out.size, [1080, 1920]);
     assert.ok(Math.abs(out.duration - 2) < 0.8, `about as long as the clip: ${out.duration}`);
@@ -1584,6 +1599,12 @@ test('video: export records the clip with the template on top', async () => {
     near(out.clip, [232, 160, 16], 40, 'the clip shows in the middle');
     near(out.clip2, [232, 160, 16], 40, 'and across it');
     assert.ok(out.bar.every((v) => v > 190), `the template bar is on top: ${JSON.stringify(out.bar)}`);
+    // the assets float in the video too (the clip itself is a flat colour here, so any change is the template moving)
+    assert.ok(out.moved.tile > 300, `the date tile moved between two frames: ${JSON.stringify(out.moved)}`);
+    assert.ok(out.moved.kkn > 30, `the KKN sticker moved: ${JSON.stringify(out.moved)}`);
+    assert.ok(out.moved.logos > 30, `the logo pill moved: ${JSON.stringify(out.moved)}`);
+    assert.ok(out.still.bar < 200, `the Instagram bar stays put: ${JSON.stringify(out.still)}`);
+    assert.ok(out.still.title < 200, `the title stays steady: ${JSON.stringify(out.still)}`);
   });
 });
 
@@ -1602,4 +1623,164 @@ test('video: Cancel stops a recording and leaves the editor usable', async () =>
     assert.equal(await p.locator('#error').isHidden(), true);
     assert.equal(await p.locator('#download').isDisabled(), false);
   });
+});
+
+// ---------- idle floating ----------
+
+const MOTION = { contextOptions: { reducedMotion: 'no-preference' } };
+
+/** Boxes of some parts of the live story, in canvas px. */
+const readBoxes = (p, selectors) => p.evaluate((sels) => {
+  const st = document.querySelector('#story').getBoundingClientRect();
+  const s = 1080 / st.width;
+  const out = {};
+  for (const [name, sel] of Object.entries(sels)) {
+    const r = document.querySelector('#story ' + sel).getBoundingClientRect();
+    out[name] = { left: (r.left - st.left) * s, top: (r.top - st.top) * s, right: (r.right - st.left) * s, bottom: (r.bottom - st.top) * s };
+  }
+  return out;
+}, selectors);
+
+const PARTS = { tile: '.datetile', logos: '.logos', kkn: '[data-float="kkn"]', title: '.hero-title', bar: '.bar' };
+const span = (list, name, edge) => { const v = list.map((b) => b[name][edge]); return Math.max(...v) - Math.min(...v); };
+
+test('float: the assets drift while the title and the Instagram bar stay still', async () => {
+  await withEditor(MOTION, async (p) => {
+    await p.waitForFunction(() => document.querySelectorAll('#story [data-float]').length >= 8);
+    const samples = [];
+    for (let i = 0; i < 12; i++) { samples.push(await readBoxes(p, PARTS)); await p.waitForTimeout(250); }
+    assert.ok(span(samples, 'tile', 'top') > 1.5 && span(samples, 'tile', 'top') < 24, `the date tile floats a few px: ${span(samples, 'tile', 'top')}`);
+    assert.ok(span(samples, 'logos', 'top') > 0.8 && span(samples, 'logos', 'top') < 14, `the logo pill floats: ${span(samples, 'logos', 'top')}`);
+    assert.ok(span(samples, 'kkn', 'top') > 0.8, `the KKN sticker floats: ${span(samples, 'kkn', 'top')}`);
+    assert.ok(span(samples, 'logos', 'right') < 0.01, 'the pill is flush to the right edge and never moves sideways');
+    for (const part of ['title', 'bar']) {
+      assert.ok(span(samples, part, 'top') < 0.01 && span(samples, part, 'left') < 0.01, `${part} stays put`);
+    }
+  });
+});
+
+test('float: reduced motion keeps every asset at rest', async () => {
+  await withEditor({}, async (p) => {
+    await p.waitForFunction(() => document.querySelectorAll('#story [data-float]').length >= 8);
+    const first = await readBoxes(p, PARTS);
+    await p.waitForTimeout(900);
+    assert.deepEqual(await readBoxes(p, PARTS), first, 'nothing moved');
+    const moving = await p.evaluate(() => [...document.querySelectorAll('#story [data-float]')]
+      .filter((e) => (e instanceof HTMLElement ? (e.style.translate || e.style.rotate) : e.hasAttribute('transform'))).length);
+    assert.equal(moving, 0, 'no asset carries a motion');
+  });
+});
+
+test('float: the PNG export is taken at rest, whatever pose the preview is in', async () => {
+  await withEditor(MOTION, async (p) => {
+    await p.waitForSelector('#story .datetile.has3d', { timeout: 10000 });
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    // both exports are compared inside the page: shipping millions of numbers out would take half a minute
+    await p.evaluate(async () => {
+      const bmp = await createImageBitmap(await window.__exportOverlay());
+      const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      window.__first = c.getContext('2d').getImageData(0, 0, 1080, 1920).data;
+    });
+    await p.waitForTimeout(1700);   // long enough for the assets to be somewhere else
+    const n = await p.evaluate(async () => {
+      const bmp = await createImageBitmap(await window.__exportOverlay());
+      const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      const b = c.getContext('2d').getImageData(0, 0, 1080, 1920).data; const a = window.__first; let k = 0;
+      for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) + Math.abs(a[i + 3] - b[i + 3]) > 24) k++;
+      return k;
+    });
+    assert.ok(n < 300, `two exports 1.7 s apart match (${n} px differ)`);
+  });
+});
+
+test('float: the video layers put together look like the single overlay at rest, in paint order', async () => {
+  await withEditor({}, async (p) => {
+    await p.waitForSelector('#story .datetile.has3d', { timeout: 10000 });
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    const r = await p.evaluate(async () => {
+      const t0 = performance.now();
+      const { layers, blurRect } = await window.__exportLayers();
+      const ms = performance.now() - t0;
+      const ov = await createImageBitmap(await window.__exportOverlay());
+      const mk = () => { const c = document.createElement('canvas'); c.width = 1080; c.height = 1920; return c.getContext('2d'); };
+      const a = mk(); const b = mk();
+      a.drawImage(ov, 0, 0);
+      for (const l of layers) b.drawImage(l.bitmap, l.x, l.y);
+      const da = a.getImageData(0, 0, 1080, 1920).data; const db = b.getImageData(0, 0, 1080, 1920).data;
+      let big = 0; let sum = 0;
+      for (let i = 0; i < da.length; i += 4) {
+        const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]), Math.abs(da[i + 3] - db[i + 3]));
+        sum += d; if (d > 40) big++;
+      }
+      return { ms, names: layers.map((l) => l.name), floats: layers.map((l) => !!l.float), big, mean: sum / (da.length / 4), blurRect };
+    });
+    assert.ok(r.names.length >= 14 && r.names.length <= 18, `about fifteen layers: ${r.names}`);
+    const at = (n) => r.names.indexOf(n);
+    assert.equal(at('scrim'), 0, 'the scrim is the bottom layer');
+    assert.ok(at('clothA') < at('giants') && at('giants') < at('confettiA') && at('confettiB') < at('top'), 'top cloth, then the cluster, then the dish and title');
+    assert.ok(at('clothLow') < at('lowdeco') && at('lowdeco') < at('ring') && at('sparkles') < at('bar') && at('bar') < at('tile') && at('tile') < at('logos'), 'lower part paints in page order');
+    assert.equal(r.floats[at('bar')], false, 'the Instagram bar does not float');
+    assert.equal(r.floats[at('top')], false, 'the title does not float');
+    assert.ok(r.blurRect && r.blurRect.w > 200, 'the logo pill area is reported, for the blurred patch');
+    assert.ok(r.mean < 1.5, `the layers add up to the same picture (mean difference ${r.mean.toFixed(2)} of 255)`);
+    assert.ok(r.big < 6000, `only anti-aliased edges differ (${r.big} px)`);
+    assert.ok(r.ms < 20000, `preparing the layers takes a few seconds: ${Math.round(r.ms)} ms`);
+  });
+});
+
+test('float: at the worst poses nothing collides (chips, stickers, pill, tile, bar)', async () => {
+  await render({ ...worst('frame'), photoUrl: PIXEL, date: '2026-12-13' });
+  await page.waitForSelector('#story .datetile.has3d', { timeout: 10000 });
+  const run = () => page.evaluate(async () => {
+    const { FLOATS } = await import('./js/float.js');
+    const st = document.querySelector('#story').getBoundingClientRect();
+    const s = 1080 / st.width;
+    const box = (sel) => { const r = document.querySelector('#story ' + sel).getBoundingClientRect(); return { l: (r.left - st.left) * s, t: (r.top - st.top) * s, r: (r.right - st.left) * s, b: (r.bottom - st.top) * s }; };
+    const ids = Object.keys(FLOATS);
+    const pose = (sx, sy) => {   // sx, sy: a sign for every asset
+      ids.forEach((id, i) => {
+        const el = document.querySelector(`#story [data-float="${id}"]`);
+        if (!el) return;
+        const dx = sx[i] * FLOATS[id].ax; const dy = sy[i] * FLOATS[id].ay;
+        if (el instanceof HTMLElement) el.style.translate = `${dx}px ${dy}px`;
+        else el.setAttribute('transform', `translate(${dx} ${dy})`);
+      });
+    };
+    const read = () => ({
+      title: box('.hero-title'), chips: box('[data-float="chips"]'), kkn: box('[data-float="kkn"]'), burst: box('[data-float="burst"]'),
+      ribbon: box('[data-float="ribbon"]'), sparkles: box('[data-float="sparkles"]'), tile: box('[data-float="tile"]'),
+      logos: box('[data-float="logos"]'), bar: box('.bar'),
+    });
+    const rest = (pose(ids.map(() => 0), ids.map(() => 0)), read());
+    const hit = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
+    const problems = [];
+    const n = ids.length;
+    for (let m = 0; m < 128; m++) {   // 128 sign patterns for the assets that can meet each other; the rest follow a rotating pattern
+      const sy = ids.map((_, i) => ((m >> (i % 7)) & 1 ? 1 : -1) * (i > 6 && (m >> 3) & 1 ? -1 : 1));
+      // the chips, the KKN sticker and the starburst move as one by design (same numbers in js/float.js)
+      for (const follower of ['kkn', 'burst']) sy[ids.indexOf(follower)] = sy[ids.indexOf('chips')];
+      for (const sxFlip of [1, -1]) {
+        pose(sy.map((v) => v * sxFlip), sy);
+        const q = read();
+        const check = (name, cond) => { if (!cond) problems.push(`${name} @${m}/${sxFlip}`); };
+        check('chips overlap the title', !hit(q.chips, q.title));
+        check('chips overlap the tile', !hit(q.chips, q.tile));
+        check('chips overlap the logo pill', !hit(q.chips, q.logos));
+        check('chips overlap the sparkles', !hit(q.chips, q.sparkles));
+        check('tile overlaps the sticker pile', !hit(q.tile, q.ribbon));
+        check('pill overlaps the tile', !hit(q.logos, q.tile));
+        check('ribbon sits on the bar', q.ribbon.b <= q.bar.t - 20);
+        check('the chips/KKN gap closed', q.kkn.t - q.chips.b >= rest.kkn.t - rest.chips.b - 0.2);
+        check('the starburst bites into the chips more than at rest', (q.chips.b - q.burst.t) <= (rest.chips.b - rest.burst.t) + 6);
+      }
+    }
+    pose(ids.map(() => 0), ids.map(() => 0));
+    return { problems: [...new Set(problems)].slice(0, 6), n };
+  });
+  const r = await run();
+  assert.deepEqual(r.problems, [], 'no collisions at any combination of the extreme poses');
 });

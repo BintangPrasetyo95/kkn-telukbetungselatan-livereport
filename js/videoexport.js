@@ -1,13 +1,17 @@
 // Video export: the user's clip with the KKN template on top, recorded in the browser.
 //
-// How it works: the template is exported once as a transparent 1080x1920 PNG (exportPng with overlay: true). Then the
-// clip plays in a hidden <video> and, for every video frame, a 1080x1920 canvas gets (1) the frame, cropped like
-// object-fit: cover, (2) a blurred copy of the part under the logo pill, (3) the overlay. The canvas is recorded
-// with MediaRecorder; the clip's sound is routed through WebAudio into the same recording.
+// How it works: the template is exported once as a stack of transparent layers (exportLayers in app.js): still
+// artwork, and the assets that float. Then the clip plays in a hidden <video> and, for every video frame, a
+// 1080x1920 canvas gets (1) the frame, cropped like object-fit: cover, (2) a blurred copy of the part under the logo
+// pill, (3) the layers in paint order, each floating one moved by floatAt(id, t) with t read from the VIDEO's clock
+// (so a dropped frame never desyncs the motion, and the same pose is reached at the same second every time). The
+// canvas is recorded with MediaRecorder; the clip's sound is routed through WebAudio into the same recording.
 //
 // This runs in real time: a 30 s clip takes 30 s to export, and the tab has to stay in the foreground (browsers
 // stop painting frames in a background tab). MP4 (H.264 + AAC) is used where the browser can record it; otherwise
 // WebM, which Instagram may refuse.
+
+import { floatAt } from './float.js';
 
 export const VIDEO_W = 1080;
 export const VIDEO_H = 1920;
@@ -55,14 +59,15 @@ function drawCover(ctx, source) {
  * Records `video` with `overlay` on top.
  * @param {object} o
  * @param {string} o.src object URL of the clip
- * @param {ImageBitmap|HTMLImageElement} o.overlay the transparent template, 1080x1920
- * @param {{x: number, y: number, w: number, h: number}|null} [o.blurRect] area to show blurred (the logo pill)
+ * @param {{float: string|null, x: number, y: number, cx: number, cy: number, bitmap: ImageBitmap}[]} o.layers the template, in paint order
+ * (a layer with `float` is moved around its centre cx,cy)
+ * @param {{x: number, y: number, w: number, h: number}|null} [o.blurRect] area to show blurred (the logo pill, at rest)
  * @param {{mime: string, ext: string}} o.format from pickFormat()
  * @param {(fraction: number) => void} [o.onProgress]
  * @param {AbortSignal} [o.signal]
  * @returns {Promise<{blob: Blob, seconds: number, cut: boolean}>}
  */
-export async function recordVideo({ src, overlay, blurRect = null, format, onProgress, signal }) {
+export async function recordVideo({ src, layers, blurRect = null, format, onProgress, signal }) {
   const video = document.createElement('video');
   video.muted = false;               // WebAudio needs the sound; it is never connected to the speakers
   video.playsInline = true;
@@ -113,26 +118,37 @@ export async function recordVideo({ src, overlay, blurRect = null, format, onPro
       }
     }
 
-    const draw = () => {
+    /** @param {number} t the clip's own time, in seconds: it drives the floating */
+    const draw = (t) => {
       ctx.fillStyle = '#0B3D33';
       ctx.fillRect(0, 0, VIDEO_W, VIDEO_H);
       drawCover(ctx, video);
       if (blurRect && sctx) {
-        // what is under the pill, blurred: the frame's own crop, sampled small and drawn big
+        // what is under the pill, blurred: the frame's own crop, sampled small and drawn big. The pill floats, so the
+        // blurred patch follows it (up and down only: the pill is flush to the right edge)
+        const by = blurRect.y + floatAt('logos', t).dy;
         ctx.save();
         const r = Math.min(blurRect.h / 2, 80);
         ctx.beginPath();
-        ctx.roundRect?.(blurRect.x, blurRect.y, blurRect.w + 4, blurRect.h, [r, 0, 0, r]);
-        if (!ctx.roundRect) ctx.rect(blurRect.x, blurRect.y, blurRect.w, blurRect.h);
+        ctx.roundRect?.(blurRect.x, by, blurRect.w + 4, blurRect.h, [r, 0, 0, r]);
+        if (!ctx.roundRect) ctx.rect(blurRect.x, by, blurRect.w, blurRect.h);
         ctx.clip();
         sctx.clearRect(0, 0, small.width, small.height);
-        sctx.drawImage(canvas, blurRect.x, blurRect.y, blurRect.w, blurRect.h, 0, 0, small.width, small.height);
+        sctx.drawImage(canvas, blurRect.x, by, blurRect.w, blurRect.h, 0, 0, small.width, small.height);
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(small, blurRect.x, blurRect.y, blurRect.w + 4, blurRect.h);
+        ctx.drawImage(small, blurRect.x, by, blurRect.w + 4, blurRect.h);
         ctx.restore();
       }
-      ctx.drawImage(/** @type {any} */ (overlay), 0, 0, VIDEO_W, VIDEO_H);
+      for (const layer of layers) {
+        if (!layer.float) { ctx.drawImage(layer.bitmap, layer.x, layer.y); continue; }
+        const { dx, dy, rot } = floatAt(layer.float, t);
+        ctx.save();
+        ctx.translate(layer.cx + dx, layer.cy + dy);
+        if (rot) ctx.rotate((rot * Math.PI) / 180);
+        ctx.drawImage(layer.bitmap, layer.x - layer.cx, layer.y - layer.cy);
+        ctx.restore();
+      }
     };
 
     /** @type {Blob[]} */
@@ -143,7 +159,7 @@ export async function recordVideo({ src, overlay, blurRect = null, format, onPro
 
     video.currentTime = 0;
     await video.play();
-    draw();
+    draw(0);
     recorder.start(500);
 
     await new Promise((resolve, reject) => {
@@ -159,10 +175,12 @@ export async function recordVideo({ src, overlay, blurRect = null, format, onPro
       if (signal?.aborted) { onAbort(); return; }
       video.onended = () => finish();
       video.onerror = () => finish(new Error('The video stopped while exporting.'));
-      const tick = () => {
+      /** @param {number} [now] @param {{mediaTime?: number}} [meta] set when called for a video frame */
+      const tick = (now, meta) => {
         if (done) return;
-        draw();
-        onProgress?.(Math.min(1, video.currentTime / limit));
+        const t = meta && Number.isFinite(meta.mediaTime) ? meta.mediaTime : video.currentTime;
+        draw(t);
+        onProgress?.(Math.min(1, t / limit));
         if (video.currentTime >= limit) { finish(); return; }
         if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(tick);
         else requestAnimationFrame(tick);
@@ -170,7 +188,7 @@ export async function recordVideo({ src, overlay, blurRect = null, format, onPro
       tick();
     });
 
-    draw();
+    draw(video.currentTime);
     await new Promise((r) => setTimeout(r, 120));   // let the last frame reach the recorder
     recorder.stop();
     await stopped;
