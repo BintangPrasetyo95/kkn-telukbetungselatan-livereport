@@ -2,6 +2,7 @@
 import { defaultReport } from './model.js';
 import { renderStory, logosSettled } from './render.js';
 import { calendarReady } from './calendar3d.js';
+import { pickFormat, recordVideo, MAX_SECONDS } from './videoexport.js';
 
 const STORY_W = 1080;
 const STORY_H = 1920;
@@ -14,9 +15,10 @@ const FROST_PAD = 120;
  * the model helpers trim it and drop empty fields.
  * @param {HTMLFormElement} form
  * @param {string|null} photoUrl
+ * @param {HTMLVideoElement|null} [video] the clip shown behind the Frame layout, if any
  * @returns {import('./model.js').Report}
  */
-export function readForm(form, photoUrl) {
+export function readForm(form, photoUrl, video = null) {
   const f = form.elements;
   const val = (name) => String(f[name]?.value ?? '');
   const day = Number.parseInt(val('dayNo'), 10);
@@ -36,6 +38,7 @@ export function readForm(form, photoUrl) {
     date: val('date'),
     instagram: val('instagram'),
     photoUrl: photoUrl || null,
+    ...(video ? { video } : {}),
     stats,
   };
 }
@@ -161,10 +164,13 @@ function bakeLineClamps(root) {
  * edits made while the export is awaiting cannot desync the copy. The host and blob URLs are
  * registered on `track` as soon as they exist so the caller can always clean them up.
  * @param {HTMLElement} story
+ * With `overlay`, the copy has no background at all (no photo, no clip, no fill) and no frost layers: the
+ * template alone on a transparent canvas, to be laid over a video.
  * @param {{host: HTMLElement|null, urls: string[]}} track
+ * @param {boolean} [overlay]
  * @returns {Promise<HTMLElement>} the story copy to render
  */
-async function buildExportCopy(story, track) {
+async function buildExportCopy(story, track, overlay = false) {
   const sel = '.pill, .tag, .glass';
   const node = /** @type {HTMLElement} */ (story.cloneNode(true));
   const liveImg = /** @type {HTMLImageElement|null} */ (story.querySelector('.bg img'));
@@ -181,6 +187,10 @@ async function buildExportCopy(story, track) {
   // document, so getElementById still finds the live one; the copy is removed after export.
   node.classList.add('story-export');
   node.style.transform = 'none';
+  if (overlay) {
+    node.style.background = 'transparent';
+    node.querySelector('.bg')?.remove();
+  }
   host.appendChild(node);
   document.body.appendChild(host);
   track.host = host;
@@ -197,7 +207,7 @@ async function buildExportCopy(story, track) {
     node.appendChild(probe);
   }
 
-  const bg = node.querySelector('.bg');
+  const bg = overlay ? null : node.querySelector('.bg');
   const frame = node.dataset.layout === 'frame';
   let padUrl = null;
   if (liveImg && bg) {
@@ -272,9 +282,10 @@ async function buildExportCopy(story, track) {
  * Renders the story to a 1080x1920 PNG. Waits for Inter first, otherwise the export
  * would be drawn in the fallback font.
  * @param {HTMLElement} story
+ * @param {{overlay?: boolean}} [opts] overlay: the template alone, transparent, without the photo or clip
  * @returns {Promise<Blob>}
  */
-export async function exportPng(story) {
+export async function exportPng(story, opts = {}) {
   try {
     // Kick the load explicitly: fonts.ready alone resolves at once if layout has not requested the font yet.
     await Promise.all([
@@ -300,7 +311,7 @@ export async function exportPng(story) {
 
   const track = { host: null, urls: [] };
   try {
-    const node = await buildExportCopy(story, track);
+    const node = await buildExportCopy(story, track, Boolean(opts.overlay));
     const options = { width: STORY_W, height: STORY_H, pixelRatio: 1, style: { transform: 'none' } };
     if (isWebKit()) await toPng(node, options); // first WebKit render comes out without images
     return dataUrlToBlob(await toPng(node, options));
@@ -310,10 +321,10 @@ export async function exportPng(story) {
   }
 }
 
-/** @param {Date} d @returns {string} live-report-YYYYMMDD-HHmm.png */
-export function fileName(d) {
+/** @param {Date} d @param {string} [ext] @returns {string} live-report-YYYYMMDD-HHmm.png (or .mp4 / .webm) */
+export function fileName(d, ext = 'png') {
   const p = (n) => String(n).padStart(2, '0');
-  return `live-report-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`;
+  return `live-report-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
 }
 
 const SHARE_TITLE = 'KKN Live Report';
@@ -378,11 +389,17 @@ function init() {
   const errorBox = document.getElementById('error');
   const statsBox = document.getElementById('stats-fields');
   const noticeBox = document.getElementById('notice');
-  if (!form || !stage || !story || !button || !errorBox || !statsBox || !noticeBox) return;
+  const videoButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('download-video'));
+  const cancelButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('cancel-video'));
+  if (!form || !stage || !story || !button || !errorBox || !statsBox || !noticeBox || !videoButton || !cancelButton) return;
 
-  const LABEL = 'Download PNG';
+  let LABEL = 'Download PNG';
   const SHARE_LABEL = 'Share / Save image';
   let photoUrl = null;
+  /** The clip behind the Frame layout: one element for as long as the file is the same, so typing never restarts it. */
+  let videoEl = null;
+  let videoUrl = null;
+  let exportingVideo = null;   // AbortController while a video is being recorded
   /** Exported image waiting for a fresh tap to be shared. Cleared by any edit. */
   let pending = null;
   let revision = 0;
@@ -406,9 +423,36 @@ function init() {
   const update = () => {
     revision++;
     if (pending) clearPending();
-    const report = readForm(form, photoUrl);
+    const report = readForm(form, photoUrl, videoEl);
     statsBox.hidden = report.layout !== 'stats';
     renderStory(story, report);
+    // With a clip the PNG is the template alone on a transparent canvas, to lay over a video.
+    const withClip = Boolean(videoEl) && report.layout === 'frame';
+    LABEL = withClip ? 'Download overlay PNG' : 'Download PNG';
+    if (!button.disabled && !pending) button.textContent = LABEL;
+    videoButton.hidden = !withClip;
+    if (videoEl && videoEl.paused && !exportingVideo) videoEl.play().catch(() => {});   // re-appending a playing clip pauses it
+  };
+
+  const clearVideo = () => {
+    if (videoEl) { videoEl.pause(); videoEl.removeAttribute('src'); videoEl.load(); }
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+    videoEl = null;
+    videoUrl = null;
+  };
+
+  const isVideoFile = (file) => Boolean(file) && (file.type.startsWith('video/') || /\.(mp4|m4v|mov|webm)$/i.test(file.name));
+
+  const makeVideo = (url) => {
+    const v = document.createElement('video');
+    v.muted = true;
+    v.loop = true;
+    v.autoplay = true;
+    v.playsInline = true;
+    v.setAttribute('playsinline', '');
+    v.preload = 'auto';
+    v.src = url;
+    return v;
   };
 
   // Prefill from the model so the sample copy lives in one place.
@@ -432,7 +476,14 @@ function init() {
     if (e.target?.name === 'photo') {
       const file = e.target.files?.[0];
       if (photoUrl) URL.revokeObjectURL(photoUrl);
-      photoUrl = file ? URL.createObjectURL(file) : null;
+      photoUrl = null;
+      clearVideo();
+      if (isVideoFile(file)) {
+        videoUrl = URL.createObjectURL(file);
+        videoEl = makeVideo(videoUrl);
+      } else if (file) {
+        photoUrl = URL.createObjectURL(file);
+      }
       showError('');
     }
     update();
@@ -440,6 +491,13 @@ function init() {
 
   // A photo the browser cannot decode (for example HEIC on desktop): say so and fall back.
   story.addEventListener('error', (e) => {
+    if (e.target instanceof HTMLVideoElement && e.target === videoEl) {
+      clearVideo();
+      form.elements.photo.value = '';
+      showError('That video could not be played here. Try an MP4 (H.264) or WebM file.');
+      update();
+      return;
+    }
     if (!(e.target instanceof HTMLImageElement) || !e.target.closest('.bg') || !photoUrl) return;
     URL.revokeObjectURL(photoUrl);
     photoUrl = null;
@@ -495,7 +553,7 @@ function init() {
     showNotice('');
     const started = revision;
     try {
-      const blob = await exportPng(story);
+      const blob = await exportPng(story, { overlay: Boolean(videoEl) && story.dataset.layout === 'frame' });
       const name = fileName(new Date());
       const result = await saveBlob(blob, name);
       if (result === 'share-failed' && started === revision) {
@@ -516,8 +574,59 @@ function init() {
     else runExport();
   });
 
+  /** Records the clip with the template on top (real time) and downloads it. */
+  const runVideoExport = async () => {
+    const format = pickFormat();
+    if (!format) {
+      showError('This browser cannot record video. Use Chrome or Edge on a computer, or Safari 14.1 or newer.');
+      return;
+    }
+    const controller = new AbortController();
+    exportingVideo = controller;
+    button.disabled = true;
+    videoButton.disabled = true;
+    cancelButton.hidden = false;
+    videoEl?.pause();
+    showError('');
+    showNotice('Preparing the template...');
+    try {
+      const overlay = await createImageBitmap(await exportPng(story, { overlay: true }));
+      const s = story.getBoundingClientRect();
+      const k = STORY_W / s.width;
+      const pill = story.querySelector('.logos')?.getBoundingClientRect();
+      const blurRect = pill && pill.width > 0
+        ? { x: (pill.left - s.left) * k, y: (pill.top - s.top) * k, w: pill.width * k, h: pill.height * k }
+        : null;
+      const { blob, cut } = await recordVideo({
+        src: videoUrl,
+        overlay,
+        blurRect,
+        format,
+        signal: controller.signal,
+        onProgress: (f) => showNotice(`Recording the video... ${Math.round(f * 100)}%. This takes as long as the clip; keep this tab open and in front.`),
+      });
+      downloadBlob(blob, fileName(new Date(), format.ext));
+      const notes = [`Video saved (${format.ext.toUpperCase()}).`];
+      if (format.ext === 'webm') notes.push('This browser records WebM, which Instagram may not accept. Chrome or Edge give an MP4.');
+      if (cut) notes.push(`Only the first ${MAX_SECONDS} seconds were used (the Instagram Story limit).`);
+      showNotice(notes.join(' '));
+    } catch (err) {
+      if (err?.name === 'AbortError') showNotice('Video export cancelled.');
+      else showError(`Video export failed: ${err?.message || err}`);
+    } finally {
+      exportingVideo = null;
+      button.disabled = false;
+      videoButton.disabled = false;
+      cancelButton.hidden = true;
+      videoEl?.play().catch(() => {});
+    }
+  };
+  videoButton.addEventListener('click', () => { if (!videoButton.disabled && videoEl) runVideoExport(); });
+  cancelButton.addEventListener('click', () => exportingVideo?.abort());
+
   // Test and debugging hook: render an arbitrary Report into the story.
   window.__render = (report) => renderStory(story, report);
+  window.__exportOverlay = () => exportPng(story, { overlay: true });   // tests: the transparent template
 
   update();
   fit();

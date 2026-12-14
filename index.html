@@ -28,10 +28,10 @@
         </select>
       </label>
 
-      <label class="ed-field"><span>Photo</span>
-        <input type="file" name="photo" accept="image/*">
+      <label class="ed-field"><span>Photo or video</span>
+        <input type="file" name="photo" accept="image/*,video/*">
       </label>
-      <p class="ed-hint">The photo stays on this device. It is used by the Frame and Photo layouts. Date feeds the Frame date tile; Date text is for the other layouts.</p>
+      <p class="ed-hint">The photo or video stays on this device. A photo is used by the Frame and Photo layouts; a video only by Frame, which can then export the finished video. Date feeds the Frame date tile; Date text is for the other layouts.</p>
 
       <label class="ed-field"><span>Program</span>
         <input type="text" name="program" maxlength="80" placeholder="Program Kerja">
@@ -90,7 +90,11 @@
     <div class="ed-bar-inner">
       <p id="error" class="ed-error" role="alert" hidden></p>
       <p id="notice" class="ed-notice" role="status" hidden></p>
-      <button id="download" type="button" class="ed-btn">Download PNG</button>
+      <div class="ed-actions">
+        <button id="download" type="button" class="ed-btn">Download PNG</button>
+        <button id="download-video" type="button" class="ed-btn" hidden>Download video</button>
+        <button id="cancel-video" type="button" class="ed-btn ed-btn-quiet" hidden>Cancel</button>
+      </div>
     </div>
   </div>
 

@@ -136,6 +136,10 @@ body.ed {
 .ed-btn:hover { background: #0F5A49; }
 .ed-btn:focus-visible { outline: 3px solid #2FD6A4; outline-offset: 2px; }
 .ed-btn:disabled { opacity: .65; cursor: progress; }
+.ed-btn[hidden] { display: none; }
+.ed-btn-quiet { color: #0B3D33; background: #dff5ec; border: 1px solid #a8dcc9; }
+.ed-btn-quiet:hover { background: #c9ecdd; }
+.ed-actions { display: grid; gap: 8px; }
 
 /* ---------- wide screens: preview beside the form ---------- */
 @media (min-width: 900px) {
@@ -145,5 +149,5 @@ body.ed {
   .ed-stage { max-width: min(440px, calc((100vh - 170px) * 0.5625)); }
   .ed-bar-inner { grid-template-columns: minmax(0, 1fr) 260px; align-items: center; }
   .ed-error, .ed-notice { grid-column: 1; grid-row: 1; }
-  .ed-btn { grid-column: 2; grid-row: 1; }
+  .ed-actions { grid-column: 2; grid-row: 1; }
 }

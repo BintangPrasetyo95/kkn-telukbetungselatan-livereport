@@ -1392,3 +1392,167 @@ test('export: clamped text is ellipsized in the copy handed to html-to-image', a
     }
   });
 });
+
+// ---------- video: a clip behind the Frame layout, exported with the template on top ----------
+
+/** A short WebM made inside a throwaway page (the bundled Chromium has no H.264): orange, with a white box moving across. */
+async function makeClip(seconds = 2) {
+  const b64 = await page.evaluate(async (secs) => {
+    const c = document.createElement('canvas');
+    c.width = 360; c.height = 640;
+    const g = c.getContext('2d');
+    const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm;codecs=vp8' });
+    const chunks = [];
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    const done = new Promise((r) => { rec.onstop = r; });
+    rec.start();
+    const t0 = performance.now();
+    await new Promise((resolve) => {
+      const id = setInterval(() => {
+        const t = (performance.now() - t0) / 1000;
+        g.fillStyle = '#E8A010'; g.fillRect(0, 0, 360, 640);
+        g.fillStyle = '#ffffff'; g.fillRect(40 + 200 * (t / secs), 300, 60, 60);
+        if (t >= secs) { clearInterval(id); resolve(); }
+      }, 33);
+    });
+    rec.stop();
+    await done;
+    const buf = new Uint8Array(await new Blob(chunks, { type: 'video/webm' }).arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  }, seconds);
+  return Buffer.from(b64, 'base64');
+}
+
+/** Pixels of a PNG or a still, read back in the page. */
+const alphaAt = (p, blobFn, points) => p.evaluate(async ({ blobFn, points }) => {
+  const blob = await window[blobFn]();
+  const bmp = await createImageBitmap(blob);
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height;
+  const g = c.getContext('2d'); g.drawImage(bmp, 0, 0);
+  return { size: [bmp.width, bmp.height], px: points.map(([x, y]) => Array.from(g.getImageData(x, y, 1, 1).data)) };
+}, { blobFn, points });
+
+test('video: a clip plays behind the Frame layout and keeps playing while you type', async () => {
+  const clip = await makeClip(2);
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
+    await p.waitForFunction(() => { const v = document.querySelector('#story .bg video'); return v && v.readyState >= 2 && !v.paused; }, null, { timeout: 15000 });
+    assert.equal(await p.locator('#story .bg video').count(), 1, 'one clip');
+    assert.equal(await p.locator('#story .bg img').count(), 0, 'and no photo or placeholder');
+    assert.equal(await p.locator('#download-video').isVisible(), true, 'the video button appears');
+    assert.equal(await p.locator('#download').textContent(), 'Download overlay PNG', 'the PNG becomes the overlay');
+    const t1 = await p.evaluate(() => document.querySelector('#story .bg video').currentTime);
+    for (const ch of 'abc') await p.type('[name=title]', ch, { delay: 120 });
+    await p.waitForTimeout(400);
+    const after = await p.evaluate(() => { const v = document.querySelector('#story .bg video'); return { t: v.currentTime, paused: v.paused }; });
+    assert.equal(after.paused, false, 'typing does not leave the clip paused');
+    assert.ok(after.t !== t1, `the clip kept moving while typing (${t1} -> ${after.t})`);
+    // another layout shows no clip; coming back brings it back, not a new one
+    await p.selectOption('#layout', 'announcement');
+    assert.equal(await p.locator('#download-video').isVisible(), false, 'no video button outside Frame');
+    assert.equal(await p.locator('#download').textContent(), 'Download PNG');
+    await p.selectOption('#layout', 'frame');
+    await p.waitForSelector('#story .bg video');
+    // a new photo replaces the clip
+    await p.setInputFiles('[name=photo]', { name: 'f.jpg', mimeType: 'image/jpeg', buffer: await makeJpeg(400, 600, 'photo') });
+    await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
+    assert.equal(await p.locator('#story .bg video').count(), 0);
+    assert.equal(await p.locator('#download-video').isVisible(), false);
+  });
+});
+
+test('video: a clip the browser cannot play is dropped with a message', async () => {
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'rusak.mp4', mimeType: 'video/mp4', buffer: Buffer.from('this is not a video at all') });
+    await p.waitForFunction(() => document.getElementById('error')?.hidden === false, null, { timeout: 15000 });
+    assert.match(await p.locator('#error').textContent(), /video/i);
+    assert.equal(await p.locator('#story .bg video').count(), 0);
+    assert.equal(await p.locator('#story .bg img.placeholder').count(), 1, 'back to the placeholder');
+  });
+});
+
+test('video: the overlay PNG is the template on a transparent canvas', async () => {
+  const clip = await makeClip(1);
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
+    await p.waitForFunction(() => document.querySelector('#story .bg video')?.readyState >= 2, null, { timeout: 15000 });
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    const { size, px } = await alphaAt(p, '__exportOverlay', [[540, 900], [120, 1000], [900, 1000], [300, 1850], [540, 30]]);
+    assert.deepEqual(size, [1080, 1920]);
+    assert.equal(px[0][3], 0, 'the middle is transparent, the clip shows through');
+    assert.equal(px[1][3], 0);
+    assert.equal(px[2][3], 0);
+    assert.equal(px[3][3], 255, 'the bar is solid');
+    assert.ok(px[4][3] > 100, `the top wash is there: ${px[4][3]}`);
+  });
+});
+
+test('video: export records the clip with the template on top', async () => {
+  const clip = await makeClip(2);
+  await withEditor({
+    setup: async (context) => {
+      // the bundled Chromium cannot record MP4: make that the same everywhere so the result can be decoded here
+      await context.addInitScript(() => {
+        const orig = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+        MediaRecorder.isTypeSupported = (m) => !m.startsWith('video/mp4') && orig(m);
+      });
+    },
+  }, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
+    await p.waitForFunction(() => document.querySelector('#story .bg video')?.readyState >= 2, null, { timeout: 15000 });
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    const [download] = await Promise.all([p.waitForEvent('download', { timeout: 60000 }), p.click('#download-video')]);
+    assert.match(download.suggestedFilename(), /^live-report-\d{8}-\d{4}\.webm$/);
+    const fs = await import('node:fs/promises');
+    const bytes = await fs.readFile(await download.path());
+    assert.ok(bytes.length > 20000, `a real file: ${bytes.length} bytes`);
+    assert.match(await p.locator('#notice').textContent(), /saved/i);
+    assert.equal(await p.locator('#download-video').isDisabled(), false, 'the buttons come back');
+    assert.equal(await p.locator('#cancel-video').isVisible(), false);
+
+    const out = await p.evaluate(async (b64) => {
+      const blob = new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'video/webm' });
+      const v = document.createElement('video');
+      v.muted = true; v.src = URL.createObjectURL(blob);
+      await new Promise((r) => { v.onloadedmetadata = r; });
+      if (!Number.isFinite(v.duration)) {   // MediaRecorder files carry no duration until the end is found
+        v.currentTime = 1e7;
+        await new Promise((r) => { v.ontimeupdate = () => { v.ontimeupdate = null; r(); }; });
+      }
+      const duration = v.duration;
+      v.currentTime = 0.8;
+      await new Promise((r) => { v.onseeked = r; });
+      const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight;
+      const g = c.getContext('2d'); g.drawImage(v, 0, 0);
+      const at = (x, y) => Array.from(g.getImageData(x, y, 1, 1).data).slice(0, 3);
+      return { duration, size: [v.videoWidth, v.videoHeight], clip: at(120, 1000), bar: at(950, 1900), clip2: at(980, 1000) };
+    }, bytes.toString('base64'));
+    assert.deepEqual(out.size, [1080, 1920]);
+    assert.ok(Math.abs(out.duration - 2) < 0.8, `about as long as the clip: ${out.duration}`);
+    const near = (a, b, tol, msg) => assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= tol), `${msg}: ${JSON.stringify(a)} vs ${JSON.stringify(b)}`);
+    near(out.clip, [232, 160, 16], 40, 'the clip shows in the middle');
+    near(out.clip2, [232, 160, 16], 40, 'and across it');
+    assert.ok(out.bar.every((v) => v > 190), `the template bar is on top: ${JSON.stringify(out.bar)}`);
+  });
+});
+
+test('video: Cancel stops a recording and leaves the editor usable', async () => {
+  const clip = await makeClip(4);
+  await withEditor({}, async (p) => {
+    await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
+    await p.waitForFunction(() => document.querySelector('#story .bg video')?.readyState >= 2, null, { timeout: 15000 });
+    await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
+      && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+    await p.click('#download-video');
+    await p.waitForSelector('#cancel-video:not([hidden])', { timeout: 15000 });
+    await p.click('#cancel-video');
+    await p.waitForFunction(() => document.getElementById('cancel-video').hidden && !document.getElementById('download-video').disabled, null, { timeout: 15000 });
+    assert.match(await p.locator('#notice').textContent(), /cancel/i);
+    assert.equal(await p.locator('#error').isHidden(), true);
+    assert.equal(await p.locator('#download').isDisabled(), false);
+  });
+});

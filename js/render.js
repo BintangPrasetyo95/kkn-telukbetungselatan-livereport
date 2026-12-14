@@ -59,7 +59,10 @@ const clean = (s) => (typeof s === 'string' ? s.trim() : '');
 
 function buildBg(report) {
   const bg = el('div', 'bg');
-  if (report.layout === 'photo' || report.layout === 'frame') {
+  if (report.layout === 'frame' && report.video) {
+    // a clip: the same element is re-appended on every render (see app.js), so typing does not restart it
+    bg.appendChild(report.video);
+  } else if (report.layout === 'photo' || report.layout === 'frame') {
     const img = el('img', report.photoUrl ? '' : 'placeholder');
     img.alt = '';
     img.src = report.photoUrl || PLACEHOLDER_URL; // no photo yet: show the grey placeholder picture
