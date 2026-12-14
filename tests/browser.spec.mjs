@@ -56,6 +56,7 @@ function textBoxes(p) {
   return p.evaluate(() => {
     const out = [];
     for (const el of document.querySelectorAll('#story *')) {
+      if (el.closest('.intro')) continue;   // the entrance's lettering exists only while it plays
       const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== '');
       if (!hasText) continue;
       const r = el.getBoundingClientRect();
@@ -335,11 +336,11 @@ test('frame: three long orange cloth strips run behind the green assets and off 
       const wrap = g.parentElement === svg ? g : g.parentElement; // the top strips sit in one wrapper
       return {
         from: g.dataset.from.split(',').map(Number), to: g.dataset.to.split(',').map(Number),
-        top: (r.top - story.top) * s, bottom: (r.bottom - story.top) * s, polygons: g.children.length,
+        top: (r.top - story.top) * s, bottom: (r.bottom - story.top) * s, polygons: g.querySelectorAll('polygon').length,
         order: kids.indexOf(wrap), orange: /rgb\((2[0-3]\d|1[6-9]\d),(1[0-6]\d|[5-9]\d),\d+\)/.test(g.innerHTML),
       };
     });
-    const cluster = kids.findIndex((n) => n.getAttribute('mask') === 'url(#lr-top-fade)');
+    const cluster = kids.findIndex((n) => n.dataset.float === 'giants');   // the green cluster starts with the giants
     const bar = kids.findIndex((n) => n.classList.contains('low-static')); // the glass bar bottom left and the pearl
     const hero = document.querySelector('#story .hero');
     const decorBeforeText = !!(svg.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -1599,11 +1600,13 @@ function assertExportedVideo(out) {
 }
 
 /** Puts a clip in the editor and waits until the export can start. */
-async function loadClip(p, clip) {
+async function loadClip(p, clip, { intro = false } = {}) {
   await p.setInputFiles('[name=photo]', { name: 'klip.webm', mimeType: 'video/webm', buffer: clip });
   await p.waitForFunction(() => document.querySelector('#story .bg video')?.readyState >= 2, null, { timeout: 15000 });
   await p.waitForFunction(() => document.querySelectorAll('#story .logo img').length === 3
     && [...document.querySelectorAll('#story .logo img')].every((i) => i.complete && i.naturalWidth > 0));
+  // the entrance animation (on by default) would cover the clip for the first seconds, which most of these tests measure
+  await p.setChecked('#intro-video', intro);
 }
 
 test('video: export records the clip with the template on top (real-time path)', async () => {
@@ -1742,6 +1745,74 @@ test('video: a second tap on Download video while it is starting does not start 
   });
 });
 
+test('video: the entrance animation covers the first seconds with the field, then the clip shows', async () => {
+  const clip = await makeClip(8);   // recorded in real time but it comes out about half as long: it must outlast the entrance (2.4 s)
+  await withEditor({}, async (p) => {
+    await loadClip(p, clip, { intro: true });
+    const [download] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click('#download-video')]);
+    const fs = await import('node:fs/promises');
+    const bytes = await fs.readFile(await download.path());
+    const log = await p.evaluate(() => document.getElementById('diag-log').textContent);
+    assert.match(log, /entrance animation in the video: yes/);
+    assert.match(log, /layer \d+\/\d+ introNear/, 'the entrance layers were cut out');
+    const out = await p.evaluate(async (b64) => {
+      const v = document.createElement('video');
+      v.muted = true; v.src = URL.createObjectURL(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'video/mp4' }));
+      await new Promise((r) => { v.onloadedmetadata = r; });
+      const frame = async (t) => {
+        v.currentTime = t; await new Promise((r) => { v.onseeked = r; });
+        const c = document.createElement('canvas'); c.width = 1080; c.height = 1920;
+        const g = c.getContext('2d'); g.drawImage(v, 0, 0);
+        // how much of the middle band (where the clip would show) still looks like the plain clip colour
+        const d = g.getImageData(0, 700, 1080, 600).data; let clipLike = 0; let n = 0;
+        for (let i = 0; i < d.length; i += 4 * 9) { n++; if (Math.abs(d[i] - 232) + Math.abs(d[i + 1] - 160) + Math.abs(d[i + 2] - 16) < 60) clipLike++; }
+        return { clipLike: clipLike / n, bar: Array.from(g.getImageData(950, 1900, 1, 1).data).slice(0, 3) };
+      };
+      const dur = v.duration;
+      return { dur, early: await frame(0.3), mid: await frame(2.0), late: await frame(Math.min(3.4, dur - 0.15)) };
+    }, bytes.toString('base64'));
+    assert.ok(out.dur > 3, `the test clip outlasts the entrance: ${out.dur} s`);
+    assert.ok(out.early.clipLike < 0.05, `at 0.3 s the field covers the clip: ${out.early.clipLike}`);
+    assert.ok(out.mid.clipLike > 0.3, `the clip is back across the middle by 2.0 s: ${out.mid.clipLike}`);
+    assert.ok(out.late.clipLike > 0.5, `by the end the clip shows across the middle: ${out.late.clipLike}`);
+    assert.ok(out.late.bar.every((c) => c > 190), `and the template bar is in place: ${JSON.stringify(out.late.bar)}`);
+  });
+});
+
+test('entrance: the preview opens covered, plays, then hands over to the idle floating; the PNG never contains it', async () => {
+  await withEditor(MOTION, async (p) => {
+    await p.waitForFunction(() => document.getElementById('story').dataset.intro === 'playing', null, { timeout: 5000 });
+    const during = await p.evaluate(() => {
+      const intro = document.querySelector('#story .intro');
+      return { shown: getComputedStyle(intro).display !== 'none', pieces: intro.children.length, veil: getComputedStyle(document.querySelector('#story .intro-veil')).display };
+    });
+    assert.equal(during.shown, true, 'the entrance layer is on screen while it plays');
+    assert.equal(during.pieces, 5, 'three depths of shapes, the script word and the REPORT tag');
+    assert.equal(during.veil, 'block');
+    // an export taken in the middle of the entrance is still the plain template
+    const { size, px } = await alphaAt(p, '__exportOverlay', [[540, 930], [540, 1000], [300, 1850]]);
+    assert.deepEqual(size, [1080, 1920]);
+    assert.equal(px[0][3], 0, 'the middle is transparent: no lettering or shapes in the PNG');
+    assert.equal(px[1][3], 0);
+    assert.equal(px[2][3], 255, 'the bar is solid');
+    await entranceOver(p);
+    const after = await p.evaluate(() => ({ display: getComputedStyle(document.querySelector('#story .intro')).display, veil: getComputedStyle(document.querySelector('#story .intro-veil')).display }));
+    assert.deepEqual(after, { display: 'none', veil: 'none' }, 'it is gone once it has played');
+    // the replay button plays it again
+    await p.click('#replay-intro');
+    assert.equal(await p.evaluate(() => document.getElementById('story').dataset.intro), 'playing');
+  });
+});
+
+test('entrance: reduced motion skips it entirely', async () => {
+  await withEditor({}, async (p) => {
+    await p.waitForFunction(() => document.querySelectorAll('#story [data-float]').length >= 8);
+    await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => document.getElementById('story').dataset.intro), 'done');
+    assert.equal(await p.evaluate(() => getComputedStyle(document.querySelector('#story .intro')).display), 'none');
+  });
+});
+
 test('video: Cancel stops the fast way too, and the editor is usable again', async () => {
   const clip = await makeClip(4);
   await withEditor({
@@ -1825,12 +1896,16 @@ const readBoxes = (p, selectors) => p.evaluate((sels) => {
   return out;
 }, selectors);
 
+/** Waits until the entrance animation has played and the idle floating has taken over. */
+const entranceOver = (p) => p.waitForFunction(() => document.getElementById('story').dataset.intro === 'done', null, { timeout: 25000 });
+
 const PARTS = { tile: '.datetile', logos: '.logos', kkn: '[data-float="kkn"]', title: '.hero-title', bar: '.bar' };
 const span = (list, name, edge) => { const v = list.map((b) => b[name][edge]); return Math.max(...v) - Math.min(...v); };
 
 test('float: the assets drift while the title and the Instagram bar stay still', async () => {
   await withEditor(MOTION, async (p) => {
     await p.waitForFunction(() => document.querySelectorAll('#story [data-float]').length >= 8);
+    await entranceOver(p);   // the entrance moves the assets much more than the idle drift
     const samples = [];
     for (let i = 0; i < 12; i++) { samples.push(await readBoxes(p, PARTS)); await p.waitForTimeout(250); }
     assert.ok(span(samples, 'tile', 'top') > 1.5 && span(samples, 'tile', 'top') < 24, `the date tile floats a few px: ${span(samples, 'tile', 'top')}`);
@@ -1900,12 +1975,13 @@ test('float: the video layers put together look like the single overlay at rest,
         const d = Math.max(Math.abs(da[i] - db[i]), Math.abs(da[i + 1] - db[i + 1]), Math.abs(da[i + 2] - db[i + 2]), Math.abs(da[i + 3] - db[i + 3]));
         sum += d; if (d > 40) big++;
       }
-      return { ms, names: layers.map((l) => l.name), floats: layers.map((l) => !!l.float), big, mean: sum / (da.length / 4), blurRect };
+      return { ms, names: layers.map((l) => l.name), intro: layers.map((l) => l.intro), floats: layers.map((l) => !!l.float), big, mean: sum / (da.length / 4), blurRect };
     });
-    assert.ok(r.names.length >= 14 && r.names.length <= 18, `about fifteen layers: ${r.names}`);
+    assert.ok(r.names.length >= 18 && r.names.length <= 22, `about twenty layers: ${r.names}`);
+    assert.ok(!r.intro.some(Boolean), 'the entrance lettering and field are not cut unless the video asks for them');
     const at = (n) => r.names.indexOf(n);
     assert.equal(at('scrim'), 0, 'the scrim is the bottom layer');
-    assert.ok(at('clothA') < at('giants') && at('giants') < at('confettiA') && at('confettiB') < at('top'), 'top cloth, then the cluster, then the dish and title');
+    assert.ok(at('clothA') < at('giants') && at('giants') < at('confettiA') && at('confettiB') < at('dish') && at('dish') < at('confettiC') && at('confettiC') < at('top'), 'top cloth, then the cluster, then the dish, the bright confetti and the title');
     assert.ok(at('clothLow') < at('lowdeco') && at('lowdeco') < at('ring') && at('sparkles') < at('bar') && at('bar') < at('tile') && at('tile') < at('logos'), 'lower part paints in page order');
     assert.equal(r.floats[at('bar')], false, 'the Instagram bar does not float');
     assert.equal(r.floats[at('top')], false, 'the title does not float');

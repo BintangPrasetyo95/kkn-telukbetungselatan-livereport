@@ -4,6 +4,7 @@ import { infoChips, cleanStats, dateParts, igHandle } from './model.js';
 import { buildDecor } from './decor.js';
 import { buildHeroTitle } from './hero.js';
 import { buildBrand } from './brand.js';
+import { buildIntro } from './intro.js';
 import { calendarUrl, loadCalendar3d } from './calendar3d.js';
 
 /** Fixed brand tag (top row, or plate 1 in the frame layout); the editable program label lives in the card. */
@@ -236,11 +237,17 @@ function upgradeCalendar(tile, url) {
 
 /** Hero (script word, chrome title, lime tag), glass shapes, info stickers, KKN brand stickers, Instagram bar, date tile, logos. */
 function renderFrame(root, report) {
-  root.appendChild(el('div', 'scrim'));
+  const scrim = el('div', 'scrim');
+  scrim.dataset.enter = 'scrim';
+  root.appendChild(scrim);
+  const veil = el('div', 'intro-veil');   // covers the photo or clip while the entrance's pile gathers
+  veil.dataset.enter = 'introVeil';
+  root.appendChild(veil);
   const title = buildHeroTitle(clean(report.title));
   root.appendChild(buildDecor(Number(title.getAttribute('height'))));
 
   const hero = el('div', 'hero');
+  hero.dataset.enter = 'top';
   hero.appendChild(title);
   hero.appendChild(el('div', 'tag-lime', 'REPORT'));
   root.appendChild(hero);
@@ -248,12 +255,15 @@ function renderFrame(root, report) {
   const infos = buildInfoStickers(report);
   if (infos) { infos.dataset.float = 'chips'; root.appendChild(infos); }
   root.appendChild(buildBrand());
-  root.appendChild(buildBar(report));
+  const bar = buildBar(report);
+  bar.dataset.enter = 'bar';
+  root.appendChild(bar);
   const tile = buildDateTile(report.date);
   if (tile) { tile.dataset.float = 'tile'; root.appendChild(tile); }
   const logos = buildLogos();
   logos.dataset.float = 'logos';
   root.appendChild(logos);
+  root.appendChild(buildIntro());   // the entrance's big lettering, on top of everything; hidden once it has played
 }
 
 /**

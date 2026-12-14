@@ -16,6 +16,7 @@
   <main class="ed-main">
     <section class="ed-preview" aria-label="Story preview">
       <div id="stage" class="ed-stage"><div id="story" lang="id"></div></div>
+      <button id="replay-intro" type="button" class="ed-btn ed-btn-quiet ed-replay">Replay entrance</button>
     </section>
 
     <form id="report-form" class="ed-form" autocomplete="off">
@@ -102,6 +103,7 @@
             <option value="2">High: 2160 x 3840 (sharper, a bigger file)</option>
           </select>
         </label>
+        <label id="intro-video-label" class="ed-check" hidden><input type="checkbox" id="intro-video" checked> Entrance animation in the video (first 2 seconds)</label>
         <button id="download" type="button" class="ed-btn">Download PNG</button>
         <button id="download-video" type="button" class="ed-btn" hidden>Download video</button>
         <button id="cancel-video" type="button" class="ed-btn ed-btn-quiet" hidden>Cancel</button>

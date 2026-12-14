@@ -14,7 +14,7 @@
 // This runs in real time: a 30 s clip takes 30 s to export, and the tab has to stay in the foreground (browsers
 // stop playing and painting video in a background tab). A stall is detected and reported instead of freezing.
 
-import { floatAt } from './float.js';
+import { poseAt, enterAt, entering, ENTER_END, VEIL_COLORS } from './enter.js';
 
 export const VIDEO_W = 1080;
 export const VIDEO_H = 1920;
@@ -63,21 +63,22 @@ function drawCover(ctx, source) {
 }
 
 /**
- * @typedef {{float: string|null, x: number, y: number, cx: number, cy: number, bitmap: ImageBitmap}} Layer
+ * @typedef {{name?: string, intro?: boolean, float: string|null, x: number, y: number, cx: number, cy: number, bitmap: ImageBitmap}} Layer
  * @typedef {{x: number, y: number, w: number, h: number}} Rect
  */
 
 /**
  * The picture of one output frame, shared by both export paths: the frame (drawn by the caller), the blurred patch
  * under the logo pill, then the template layers with the floating ones moved for time `t`.
- * @param {{layers: Layer[], blurRect?: Rect|null}} o
+ * @param {{layers: Layer[], blurRect?: Rect|null, intro?: boolean}} o intro: play the entrance over the first ENTER_END seconds
  * @returns {(ctx: CanvasRenderingContext2D, t: number, drawFrame: (ctx: CanvasRenderingContext2D) => void) => void}
  */
-export function createCompositor({ layers, blurRect = null }) {
+export function createCompositor({ layers, blurRect = null, intro = false }) {
   // a small scratch canvas: drawing the pill's region at 1/8 size and scaling it back up is a blur every browser has
   const small = document.createElement('canvas');
   if (blurRect) { small.width = Math.max(2, Math.round(blurRect.w / 8)); small.height = Math.max(2, Math.round(blurRect.h / 8)); }
   const sctx = blurRect ? small.getContext('2d') : null;
+  const logoLayer = layers.find((l) => l.float === 'logos') || null;
 
   return (ctx, t, drawFrame) => {
     ctx.imageSmoothingEnabled = true;
@@ -88,26 +89,45 @@ export function createCompositor({ layers, blurRect = null }) {
     if (blurRect && sctx) {
       // what is under the pill, blurred: the frame's own crop, sampled small and drawn big. The pill floats, so the
       // blurred patch follows it (up and down only: the pill is flush to the right edge)
-      const by = blurRect.y + floatAt('logos', t).dy;
-      ctx.save();
-      const r = Math.min(blurRect.h / 2, 80);
-      ctx.beginPath();
-      ctx.roundRect?.(blurRect.x, by, blurRect.w + 4, blurRect.h, [r, 0, 0, r]);
-      if (!ctx.roundRect) ctx.rect(blurRect.x, by, blurRect.w, blurRect.h);
-      ctx.clip();
-      sctx.clearRect(0, 0, small.width, small.height);
-      sctx.drawImage(ctx.canvas, blurRect.x, by, blurRect.w, blurRect.h, 0, 0, small.width, small.height);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(small, blurRect.x, by, blurRect.w + 4, blurRect.h);
-      ctx.restore();
+      // (and it slides in with the logos during the entrance)
+      const pill = logoLayer ? poseAt('logos', t, intro ? t : null, logoLayer.cx, logoLayer.cy) : { dx: 0, dy: 0 };
+      const bx = blurRect.x + pill.dx;
+      const by = blurRect.y + pill.dy;
+      if (bx < VIDEO_W) {
+        ctx.save();
+        const r = Math.min(blurRect.h / 2, 80);
+        ctx.beginPath();
+        ctx.roundRect?.(bx, by, blurRect.w + 4, blurRect.h, [r, 0, 0, r]);
+        if (!ctx.roundRect) ctx.rect(bx, by, blurRect.w, blurRect.h);
+        ctx.clip();
+        sctx.clearRect(0, 0, small.width, small.height);
+        sctx.drawImage(ctx.canvas, bx, by, blurRect.w, blurRect.h, 0, 0, small.width, small.height);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(small, bx, by, blurRect.w + 4, blurRect.h);
+        ctx.restore();
+      }
+    }
+    const playing = intro && t < ENTER_END;
+    if (playing) {   // the jade veil over the clip while the pile gathers
+      const a = enterAt('introVeil', t).opacity;
+      if (a > 0.004) {
+        const g = ctx.createRadialGradient(540, 960, 0, 540, 960, 1200);
+        g.addColorStop(0, VEIL_COLORS.inner); g.addColorStop(1, VEIL_COLORS.outer);
+        ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(0, 0, VIDEO_W, VIDEO_H); ctx.globalAlpha = 1;
+      }
     }
     for (const layer of layers) {
-      if (!layer.float) { ctx.drawImage(layer.bitmap, layer.x, layer.y); continue; }
-      const { dx, dy, rot } = floatAt(layer.float, t);
+      const id = layer.float || layer.name || '';
+      if (layer.intro) { if (!playing) continue; }   // the entrance's lettering exists only while it plays
+      else if (!layer.float && !(playing && entering(id, t))) { ctx.drawImage(layer.bitmap, layer.x, layer.y); continue; }
+      const { dx, dy, rot, scale, opacity } = poseAt(id, t, intro ? t : null, layer.cx, layer.cy);
+      if (opacity <= 0.004) continue;
       ctx.save();
+      if (opacity < 1) ctx.globalAlpha = opacity;
       ctx.translate(layer.cx + dx, layer.cy + dy);
       if (rot) ctx.rotate((rot * Math.PI) / 180);
+      if (scale !== 1) ctx.scale(scale, scale);
       ctx.drawImage(layer.bitmap, layer.x - layer.cx, layer.y - layer.cy);
       ctx.restore();
     }
@@ -120,13 +140,14 @@ export function createCompositor({ layers, blurRect = null }) {
  * @param {string} o.src object URL of the clip
  * @param {Layer[]} o.layers the template, in paint order (a layer with `float` is moved around its centre cx,cy)
  * @param {Rect|null} [o.blurRect] area to show blurred (the logo pill, at rest)
+ * @param {boolean} [o.intro] play the entrance animation over the first seconds
  * @param {{mime: string, ext: string}} o.format from pickFormat()
  * @param {(fraction: number) => void} [o.onProgress]
  * @param {(message: string) => void} [o.onLog] technical notes for the export log
  * @param {AbortSignal} [o.signal]
  * @returns {Promise<{blob: Blob, seconds: number, cut: boolean}>}
  */
-export async function recordVideo({ src, layers, blurRect = null, format, onProgress, onLog = () => {}, signal }) {
+export async function recordVideo({ src, layers, blurRect = null, intro = false, format, onProgress, onLog = () => {}, signal }) {
   const video = document.createElement('video');
   video.muted = false;               // WebAudio needs the sound; it is never connected to the speakers
   video.playsInline = true;
@@ -138,7 +159,7 @@ export async function recordVideo({ src, layers, blurRect = null, format, onProg
   const canvas = document.createElement('canvas');
   canvas.width = VIDEO_W; canvas.height = VIDEO_H;
   const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
-  const compose = createCompositor({ layers, blurRect });
+  const compose = createCompositor({ layers, blurRect, intro });
 
   let audioCtx = null;
   let recorder = null;

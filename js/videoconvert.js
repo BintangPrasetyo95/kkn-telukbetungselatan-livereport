@@ -36,12 +36,13 @@ export async function canConvert() {
  * @param {File|Blob} o.file the clip
  * @param {import('./videoexport.js').Layer[]} o.layers the template, in paint order
  * @param {import('./videoexport.js').Rect|null} [o.blurRect]
+ * @param {boolean} [o.intro] play the entrance animation over the first seconds
  * @param {(fraction: number) => void} [o.onProgress]
  * @param {(message: string) => void} [o.onLog]
  * @param {AbortSignal} [o.signal]
  * @returns {Promise<{blob: Blob, ext: 'mp4'|'webm', cut: boolean, seconds: number, noSound: boolean}>}
  */
-export async function convertVideo({ file, layers, blurRect = null, onProgress, onLog = () => {}, signal }) {
+export async function convertVideo({ file, layers, blurRect = null, intro = false, onProgress, onLog = () => {}, signal }) {
   const can = await canConvert();
   if (!can.ok) throw new Unsupported(can.reason);
   const mb = await loadMediabunny();
@@ -97,7 +98,7 @@ export async function convertVideo({ file, layers, blurRect = null, onProgress, 
     const canvas = document.createElement('canvas');
     canvas.width = VIDEO_W; canvas.height = VIDEO_H;
     const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d', { alpha: false }));
-    const compose = createCompositor({ layers, blurRect });
+    const compose = createCompositor({ layers, blurRect, intro });
 
     let frames = 0;
     let framesAtLog = 0;

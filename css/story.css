@@ -374,8 +374,19 @@
     linear-gradient(180deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 9%, rgba(20, 128, 106, .3) 15%, rgba(20, 128, 106, 0) 20%),
     linear-gradient(0deg, rgba(11, 61, 51, .94) 0%, rgba(20, 128, 106, .66) 14%, rgba(20, 128, 106, .3) 25%, rgba(20, 128, 106, 0) 35%);
 }
+/* the entrance's big lettering (js/intro.js): the header's script word and lime tag at 1.55x, centred on the canvas.
+   Hidden unless the entrance is playing (or an export layer is being cut from it). */
+#story .intro, #story .intro-veil { position: absolute; inset: 0; pointer-events: none; display: none; }
+#story[data-intro="playing"] .intro, #story[data-intro="export"] .intro, #story[data-intro="playing"] .intro-veil { display: block; }
+#story .intro-veil { background: radial-gradient(circle 1200px at 540px 960px, #14806A, #0B3D33); }
+#story .intro .intro-field { position: absolute; inset: 0; }
+#story .intro .intro-field svg { display: block; }
+#story .intro .intro-live { position: absolute; left: 115px; top: 830px; width: 340px; height: 200px; transform: scale(1.55); }
+#story .intro-live svg { display: block; filter: drop-shadow(0 8px 0 rgba(11, 61, 51, .85)) drop-shadow(0 18px 22px rgba(3, 24, 19, .55)); }
+#story .intro .intro-tag { left: 761px; top: 922px; transform: translate(-50%, -50%) rotate(-4deg) scale(1.55); white-space: nowrap; }
 #story .brand { overflow: visible; }   /* a floating sticker may leave the svg box by a few px */
 #story .decor {
+  overflow: visible;   /* the header's edge assets reach past the canvas so a drift or glide never shows a bare border */
   position: absolute;
   left: 0;
   top: 0;
@@ -387,7 +398,7 @@
 /* hero: script word and chrome title are SVG (js/hero.js); the lime tag is HTML */
 #story .hero { position: absolute; left: 0; top: 0; width: 1080px; pointer-events: none; transform: scale(var(--k)); transform-origin: 0 0; }
 #story .hero-title { position: absolute; left: 0; top: 0; overflow: visible; }
-#story .tag-lime {
+#story .tag-lime, #story .intro-tag {
   /* big die-cut sticker: lime face, white edge, a hard jade offset like a screen-printed layer */
   position: absolute;
   left: 350px;
@@ -405,7 +416,7 @@
   box-shadow: 8px 9px 0 var(--jade-deep), 8px 9px 0 3px #fff, 0 26px 40px rgba(var(--ink-shadow), .4);
   transform: rotate(-4deg);
 }
-#story .tag-lime::before {  /* live dot, top-left corner */
+#story .tag-lime::before, #story .intro-tag::before {  /* live dot, top-left corner */
   content: "";
   position: absolute;
   left: -24px;

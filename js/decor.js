@@ -280,7 +280,7 @@ function clothStrips(seed) {
     clothAlong([[-80, j(262)], [j(140), j(292)], [j(400), j(286)], [j(650), j(262)], [j(770), j(176)], [j(748), j(60)], [j(800), -80]], rnd, 40, 'clothA'),
     clothAlong([[j(850), -80], [j(884), j(80)], [j(912), j(210)], [j(976), j(274)], [j(1050), j(196)], [j(1010), j(96)], [1160, j(34)]], rnd, 38, 'clothB'),
   ];
-  const bottom = clothAlong([[-80, j(1712)], [j(220), j(1722)], [j(520), j(1706)], [j(770), j(1694)], [j(870), j(1600)], [j(960), j(1498)], [1160, j(1436)]], rnd, 40, 'clothLow');
+  const bottom = clothAlong([[-80, j(1664)], [j(40), j(1562)], [j(260), j(1528)], [j(520), j(1556)], [j(760), j(1650)], [j(850), j(1690)], [j(970), j(1640)], [j(1040), j(1540)], [1160, j(1420)]], rnd, 50, 'clothLow');
   return { top, bottom };
 }
 
@@ -303,6 +303,7 @@ function topCluster(H) {
   const y = (f) => Math.round((1 - f) * H); // positions are mirrored top-to-bottom; the shapes themselves keep their lighting
   // three groups in paint order, so each can float on its own (js/float.js): the long swooshes and giant shapes,
   // then two sets of small confetti, which stay above the giants exactly as before
+  const at = (py) => Math.round(py / K);   // a canvas y in the cluster's space (the group is scaled down by K)
   const giants = [
     // long swooshes cross the block
     tube(`M${X(-60)} ${y(0.26)} C${X(180)} ${y(-0.1)} ${X(340)} ${y(0.62)} ${X(580)} ${y(0.24)} S${X(920)} ${y(0.34)} ${X(1140)} ${y(0.02)}`, 56),
@@ -315,6 +316,10 @@ function topCluster(H) {
     ring(1080, y(0.9), 240, 180, -14, 76, 'lr-holo-b', 'lr-holo-c'),
     // spiral spring
     spiral(930, y(0.8), 80, 3, 16),
+    // beyond the left, right and top edges, mostly outside the canvas: they fill the borders when the header drifts or
+    // glides inward (the entrance), so no bare edge or cut line shows
+    cube(1120, at(70), 210, 16), star(-50, at(-60), 200, -10, 'lr-holo-b'),
+    blob(-50, at(300), 150, 18), ring(1130, at(250), 150, 110, -10, 50, 'lr-holo-b', 'lr-holo-c'),
   ];
   // NOT huge: small confetti scattered everywhere
   const confettiA = [
@@ -327,10 +332,28 @@ function topCluster(H) {
     pearl(446, y(0.14), 18), pearl(690, y(0.44), 14), pearl(330, y(0.4), 16), pearl(980, y(0.6), 20), pearl(120, y(0.24), 14),
     pearl(570, y(0.28), 10), pearl(860, y(0.64), 12), pearl(40, y(0.7), 16), pearl(780, y(0.98), 14), pearl(400, y(0.75), 10), pearl(620, y(0.7), 18),
   ];
-  return { giants, confettiA, confettiB };
+  // Drawn OVER the dish (which tints everything under it deep jade), so these stay bright: they fill the margins and the
+  // band under the title where the header looked bare. Positions are in canvas px (y is divided by K here because the
+  // group is scaled down by K), and they keep clear of the lettering: "Live" x 60-280 y 60-190, the REPORT tag
+  // x 320-670 y 70-190, the title lines x 60-810 y 195-320.
+  // Few and fairly big, so the header is full without being busy: a couple along the top, one or two down each side
+  // (half in, half out, so a drift or glide never shows a bare border), and three along the band under the title.
+  const confettiC = [
+    star(120, at(24), 38, 10, 'lr-holo-b'), cube(520, at(34), 46, -14), star(900, at(-4), 48, -10, 'lr-holo-b'),
+    cube(-6, at(236), 76, 16), star(34, at(262), 44, -8, 'lr-holo-b'),
+    cube(1086, at(60), 74, -16), blob(1096, at(250), 58, 8),
+    cube(110, at(302), 50, 12), star(560, at(308), 40, 8, 'lr-holo-b'), blob(330, at(310), 38, -10),
+    pearl(830, at(235), 20), pearl(900, at(306), 24),
+  ];
+  return { giants, confettiA, confettiB, confettiC };
 }
 
-/** A wrapper that js/float.js moves: its transform attribute is used by nothing else. */
+/** A group seen through the mask `maskId` (a userSpaceOnUse mask: it is in the coordinates of the group's own parent). */
+const masked = (maskId, children) => node('g', { mask: `url(#${maskId})` }, children);
+/** Moves a wrapper's content into a masked group inside it, so the mask moves with the wrapper. */
+const inside = (wrapper, maskId) => { wrapper.replaceChildren(masked(maskId, [...wrapper.childNodes])); return wrapper; };
+
+/** A wrapper that js/motion.js moves: its transform attribute is used by nothing else. */
 const floating = (id, children) => node('g', { 'data-float': id }, children);
 
 /** The default ribbon seed: the same ribbons every time unless the user shuffles them. */
@@ -357,10 +380,13 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
   // the shapes are faded out at its lower edge instead of reaching into the photo.
   const H = TOP_ZONE;
   const fadeIn = Math.round(90 * K); const fadeOut = Math.round(80 * K);
-  const fade = node('mask', { id: 'lr-top-fade', maskUnits: 'userSpaceOnUse', x: 0, y: 0, width: 1080, height: H + fadeOut }, [
-    node('rect', { x: 0, y: 0, width: 1080, height: H + fadeOut, fill: 'url(#lr-fade)' }),
+  // The masks travel with their asset (see buildDecor), so they are far wider than the canvas: a mask that stopped at the
+  // canvas edge would show as a cut line when an asset drifts or glides inward. The fade is in user space, so it stays
+  // put at y 0..H+fadeOut and the area above and beside it is fully visible.
+  const fade = node('mask', { id: 'lr-top-fade', maskUnits: 'userSpaceOnUse', x: -900, y: -700, width: 2880, height: H + fadeOut + 700 }, [
+    node('rect', { x: -900, y: -700, width: 2880, height: H + fadeOut + 700, fill: 'url(#lr-fade)' }),
   ]);
-  const fadeGrad = node('linearGradient', { id: 'lr-fade', x1: 0, y1: 0, x2: 0, y2: 1 }, [
+  const fadeGrad = node('linearGradient', { id: 'lr-fade', gradientUnits: 'userSpaceOnUse', x1: 0, y1: 0, x2: 0, y2: H + fadeOut }, [
     node('stop', { offset: 0, 'stop-color': '#fff' }),
     node('stop', { offset: (H - fadeIn) / (H + fadeOut), 'stop-color': '#fff' }),
     node('stop', { offset: 1, 'stop-color': '#000' }),
@@ -371,8 +397,8 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
     node('stop', { offset: 300 / 345, 'stop-color': '#fff' }),
     node('stop', { offset: 1, 'stop-color': '#000' }),
   ]);
-  const clothMask = node('mask', { id: 'lr-cloth-mask', maskUnits: 'userSpaceOnUse', x: -100, y: -100, width: 1300, height: 445 }, [
-    node('rect', { x: -100, y: -100, width: 1300, height: 100 + 345, fill: 'url(#lr-cloth-fade)', transform: 'translate(0 0)' }),
+  const clothMask = node('mask', { id: 'lr-cloth-mask', maskUnits: 'userSpaceOnUse', x: -900, y: -100, width: 2880, height: 445 }, [
+    node('rect', { x: -900, y: -100, width: 2880, height: 100 + 345, fill: 'url(#lr-cloth-fade)', transform: 'translate(0 0)' }),
   ]);
   // the dish tint only has to protect the title, so it thins out to the right of it and lets the cloth show
   const dishSide = node('linearGradient', { id: 'lr-dish-side', x1: 0, y1: 0, x2: 1, y2: 0 }, [
@@ -387,7 +413,7 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
   // the dish sits OVER the cluster and tints it deep jade, so the white title keeps its contrast
   const dishR = Math.round(H / 2);
   const dishY = H - dishR;
-  const dish = node('g', { class: 'dish' }, [
+  const dish = node('g', { class: 'dish', 'data-enter': 'dish' }, [
     node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'url(#lr-dish)', mask: 'url(#lr-dish-mask)' }),
     node('ellipse', { cx: 330, cy: dishY, rx: 660, ry: dishR, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.55, 'stroke-width': 2.5 }),
     node('ellipse', { cx: 330, cy: dishY, rx: 610, ry: dishR - 48, fill: 'none', stroke: '#fff', 'stroke-opacity': 0.22, 'stroke-width': 2 }),
@@ -404,13 +430,19 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
     clothMask,
     dishSide,
     dishMask,
-    node('g', { mask: 'url(#lr-cloth-mask)' }, cloth.top),
-    node('g', { mask: 'url(#lr-top-fade)' }, [floating('giants', [scaled(cluster.giants)]), floating('confettiA', [scaled(cluster.confettiA)]), floating('confettiB', [scaled(cluster.confettiB)]), dish]),
+    // the fade masks sit INSIDE each moving wrapper, so a mask travels with its asset (the entrance flies these
+    // assets far below the fade line, and a mask on a fixed parent would cut them off there)
+    ...cloth.top.map((c) => inside(c, 'lr-cloth-mask')),
+    floating('giants', [masked('lr-top-fade', [scaled(cluster.giants)])]),
+    floating('confettiA', [masked('lr-top-fade', [scaled(cluster.confettiA)])]),
+    floating('confettiB', [masked('lr-top-fade', [scaled(cluster.confettiB)])]),
+    masked('lr-top-fade', [dish]),
+    floating('confettiC', [masked('lr-top-fade', [scaled(cluster.confettiC)])]),
     // the orange cloth along the lower part runs behind the bottom shapes
     cloth.bottom,
     // bottom left: a diagonal bar (full size: only the top block is scaled), and a pearl hidden under the Instagram
     // bar's lower edge. Both stay put; the video export draws them together with the bar.
-    node('g', { class: 'low-static' }, [
+    node('g', { class: 'low-static', 'data-enter': 'lowdeco' }, [
       bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
       pearl(1000, 1850, 66),
     ]),
@@ -418,4 +450,78 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
     floating('ring', [ring(1046, 1590, 96, 72, -12, 34, 'lr-holo-b', 'lr-holo-c')]),
   );
   return svg;
+}
+
+/**
+ * The entrance's opening field (js/enter.js): glass shapes like the header and footer decor, and a few orange ribbons,
+ * scattered over the WHOLE canvas in three depths so the canvas starts out completely covered. Each depth is its own
+ * 1080x1920 svg, so the entrance can spread them outward at different speeds. Shapes are placed on a jittered grid (so
+ * no part of the canvas is left bare) from a fixed seed (the same field every time). The shapes' gradients come from the
+ * defs of the decor svg, which sits in the same page.
+ * @returns {{far: SVGSVGElement, mid: SVGSVGElement, near: SVGSVGElement}}
+ */
+export function buildShapeField(seed = 11) {
+  const rnd = seededRandom(seed);
+  const u = (a, b) => a + (b - a) * rnd();
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const layer = (items) => {
+    const s = /** @type {SVGSVGElement} */ (node('svg', { viewBox: '0 0 1080 1920', width: 1080, height: 1920, 'aria-hidden': 'true', focusable: 'false' }, items));
+    s.style.overflow = 'hidden';
+    return s;
+  };
+  /** One shape per cell of a cols x rows grid (some cells left out), jittered inside the cell. */
+  const scatter = (cols, rows, skip, make) => {
+    const out = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (rnd() < skip) continue;
+        const cx = ((c + 0.5 + u(-0.35, 0.35)) * 1080) / cols;
+        const cy = ((r + 0.5 + u(-0.35, 0.35)) * 1920) / rows;
+        out.push(make(Math.round(cx), Math.round(cy)));
+      }
+    }
+    return out;
+  };
+  const ramp = () => pick(['lr-holo-a', 'lr-holo-b']);
+  const rot = () => Math.round(u(-28, 28));
+
+  const far = scatter(6, 11, 0.2, (x, y) => pick([
+    () => pearl(x, y, u(9, 22)),
+    () => cube(x, y, u(22, 40), rot()),
+    () => star(x, y, u(16, 30), rot(), ramp()),
+    () => blob(x, y, u(16, 30), rot()),
+  ])());
+  const mid = scatter(4, 7, 0.1, (x, y) => pick([
+    () => cube(x, y, u(70, 120), rot()),
+    () => star(x, y, u(70, 120), rot(), ramp()),
+    () => blob(x, y, u(60, 100), rot()),
+    () => coin(x, y, u(80, 120), u(32, 48), u(22, 34), rot()),
+    () => pearl(x, y, u(40, 70)),
+    () => ring(x, y, u(80, 110), u(58, 80), rot(), 26, 'lr-holo-b', 'lr-holo-c'),
+  ])());
+  const near = scatter(3, 4, 0, (x, y) => pick([
+    () => cube(x, y, u(230, 300), rot()),
+    () => star(x, y, u(230, 300), rot(), ramp()),
+    () => coin(x, y, u(280, 340), u(100, 130), 60, rot()),
+    () => blob(x, y, u(200, 250), rot()),
+    () => ring(x, y, 240, 170, rot(), 70, 'lr-holo-b', 'lr-holo-c'),
+    () => spiral(x, y, 90, 3, 18),
+  ])());
+
+  // a few orange ribbons running across the screen in different directions, between the depths
+  const ribbon = (ctrl, width) => {
+    const g = clothAlong(ctrl, rnd, width, 'intro');
+    for (const a of ['data-float', 'data-from', 'data-to']) g.removeAttribute(a);   // not a floating asset: it only takes part in the entrance
+    g.setAttribute('class', 'intro-cloth');
+    return g;
+  };
+  mid.push(
+    ribbon([[-80, 420], [250, 330], [560, 540], [860, 380], [1160, 300]], 46),
+    ribbon([[-80, 1280], [300, 1120], [560, 1400], [850, 1240], [1160, 1520]], 46),
+  );
+  near.push(
+    ribbon([[320, -80], [210, 520], [640, 840], [430, 1320], [720, 1720], [640, 2000]], 58),
+    ribbon([[1160, 700], [820, 840], [560, 620], [240, 900], [-80, 780]], 52),
+  );
+  return { far: layer(far), mid: layer(mid), near: layer(near) };
 }

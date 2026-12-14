@@ -2,7 +2,7 @@
 import { defaultReport } from './model.js';
 import { renderStory, logosSettled } from './render.js';
 import { calendarReady } from './calendar3d.js';
-import { restFloats, startFloating } from './float.js';
+import { restMotion, startMotion } from './motion.js';
 import { createDiag } from './diag.js';
 import { pickFormat, recordVideo, MAX_SECONDS } from './videoexport.js';
 import { canConvert, convertVideo } from './videoconvert.js';
@@ -181,7 +181,7 @@ function bakeLineClamps(root) {
  * @param {number} [k] resolution factor of the embedded photo (1 or 2)
  * @returns {Promise<HTMLElement>} the story copy to render
  */
-async function buildExportCopy(story, track, overlay = false, k = 1) {
+async function buildExportCopy(story, track, overlay = false, k = 1, intro = false) {
   const sel = '.pill, .tag, .glass';
   const node = /** @type {HTMLElement} */ (story.cloneNode(true));
   const liveImg = /** @type {HTMLImageElement|null} */ (story.querySelector('.bg img'));
@@ -198,7 +198,10 @@ async function buildExportCopy(story, track, overlay = false, k = 1) {
   // document, so getElementById still finds the live one; the copy is removed after export.
   node.classList.add('story-export');
   node.style.transform = 'none';
-  restFloats(node);   // the copy shows every asset at rest, whatever pose the preview is in
+  restMotion(node);   // the copy shows every asset at rest, whatever pose the preview is in
+  // the entrance's big lettering is not part of the template: only the video layers cut it out, to animate it themselves
+  if (intro) node.dataset.intro = 'export';
+  else { node.querySelectorAll('.intro, .intro-veil').forEach((e) => e.remove()); node.dataset.intro = 'done'; }
   if (overlay) {
     node.style.background = 'transparent';
     node.querySelector('.bg')?.remove();
@@ -361,13 +364,20 @@ export async function exportPng(story, opts = {}) {
 const LAYER_PLAN = [
   { name: 'scrim', sel: ['.scrim'] },
   { float: 'clothA' }, { float: 'clothB' }, { float: 'giants' }, { float: 'confettiA' }, { float: 'confettiB' },
-  { name: 'top', sel: ['.dish', '.hero'] },        // the glass dish tints the title's backdrop; the title stays steady
+  { name: 'dish', sel: ['.dish'] },                 // the glass dish tints the title's backdrop
+  { float: 'confettiC' },                           // bright confetti over the dish
+  { name: 'top', sel: ['.hero-title', '.tag-lime'] },   // the title stays steady (not .hero itself: it has no height of its own, so it would drop out)
   { float: 'clothLow' },
   { name: 'lowdeco', sel: ['.low-static'] },
   { float: 'ring' }, { float: 'chips' }, { float: 'kkn' }, { float: 'burst' }, { float: 'ribbon' }, { float: 'sparkles' },
   { name: 'bar', sel: ['.bar'] },                  // flush to three edges: it never moves
   { float: 'tile' }, { float: 'logos' },
 ];
+/** The entrance's lettering, drawn on top of everything while the entrance plays (only when the video has one). */
+const INTRO_PLAN = [
+  { name: 'introFar', sel: ['.intro-far'], intro: true }, { name: 'introMid', sel: ['.intro-mid'], intro: true }, { name: 'introNear', sel: ['.intro-near'], intro: true },
+  { name: 'introLive', sel: ['.intro-live'], intro: true }, { name: 'introReport', sel: ['.intro-tag'], intro: true }];
+const INTRO_PAD = 120;
 /** Room around a moving layer for its swing, its rotation and a sticker's drop shadow. */
 const LAYER_PAD = 48;
 
@@ -376,20 +386,21 @@ const LAYER_PAD = 48;
  * the compositor can move the floating assets a little on every frame.
  * @param {HTMLElement} story
  * @param {(done: number, total: number) => void} [onStep]
- * @returns {Promise<{layers: {name: string, float: string|null, x: number, y: number, w: number, h: number, cx: number, cy: number, bitmap: ImageBitmap}[], blurRect: {x: number, y: number, w: number, h: number}|null}>}
+ * @param {{intro?: boolean}} [opts] intro: also cut out the entrance's big lettering
+ * @returns {Promise<{layers: {name: string, intro: boolean, float: string|null, x: number, y: number, w: number, h: number, cx: number, cy: number, bitmap: ImageBitmap}[], blurRect: {x: number, y: number, w: number, h: number}|null}>}
  */
-export async function exportLayers(story, onStep) {
+export async function exportLayers(story, onStep, opts = {}) {
   const tStart = performance.now();
   await readyForExport();
   const { toPng, getFontEmbedCSS } = window.htmlToImage;
   const track = { host: null, urls: [] };
   try {
-    const node = await buildExportCopy(story, track, true);
+    const node = await buildExportCopy(story, track, true, 1, Boolean(opts.intro));
     const nodeBox = node.getBoundingClientRect();
     // the fonts are worked out once and reused by every layer (each toPng would otherwise redo them)
     const fontEmbedCSS = await getFontEmbedCSS(node);
     const masks = [...node.querySelectorAll('mask')];   // a hidden root would hide the mask's own content, and with it the layer
-    const plan = LAYER_PLAN.map((step) => {
+    const plan = (opts.intro ? [...LAYER_PLAN, ...INTRO_PLAN] : LAYER_PLAN).map((step) => {
       const els = step.float
         ? [...node.querySelectorAll(`[data-float="${step.float}"]`)]
         : step.sel.flatMap((s) => [...node.querySelectorAll(s)]);
@@ -404,7 +415,7 @@ export async function exportLayers(story, onStep) {
       const top = Math.min(...rects.map((r) => r.top)) - nodeBox.top;
       const right = Math.max(...rects.map((r) => r.right)) - nodeBox.left;
       const bottom = Math.max(...rects.map((r) => r.bottom)) - nodeBox.top;
-      const pad = step.float ? LAYER_PAD : 0;
+      const pad = step.intro ? INTRO_PAD : step.float ? LAYER_PAD : 0;
       const x = Math.max(0, Math.floor(left - pad));
       const y = Math.max(0, Math.floor(top - pad));
       const w = Math.min(STORY_W, Math.ceil(right + pad)) - x;
@@ -424,7 +435,7 @@ export async function exportLayers(story, onStep) {
       for (const m of masks) m.style.visibility = '';
       node.style.visibility = '';
       layers.push({
-        name: step.name || step.float, float: step.float || null, x, y, w, h,
+        name: step.name || step.float, intro: Boolean(step.intro), float: step.float || null, x, y, w, h,
         cx: (left + right) / 2, cy: (top + bottom) / 2,
         bitmap: await createImageBitmap(dataUrlToBlob(url)),
       });
@@ -511,6 +522,9 @@ function init() {
   const statsBox = document.getElementById('stats-fields');
   const noticeBox = document.getElementById('notice');
   const videoButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('download-video'));
+  const introLabel = document.getElementById('intro-video-label');
+  const replay = document.getElementById('replay-intro');
+  const introBox = /** @type {HTMLInputElement|null} */ (document.getElementById('intro-video'));
   const cancelButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('cancel-video'));
   const qualitySelect = /** @type {HTMLSelectElement|null} */ (document.getElementById('quality'));
   const diag = createDiag({
@@ -562,6 +576,8 @@ function init() {
     LABEL = withClip ? 'Download overlay PNG' : 'Download PNG';
     if (!button.disabled && !pending) button.textContent = LABEL;
     videoButton.hidden = !withClip;
+    if (introLabel) introLabel.hidden = !withClip;
+    if (replay) replay.hidden = report.layout !== 'frame';
     if (videoEl && videoEl.paused && !exportingVideo) videoEl.play().catch(() => {});   // re-appending a playing clip pauses it
   };
 
@@ -756,14 +772,16 @@ function init() {
     showNotice('Preparing the template...');
     try {
       diag.add('step 1: cutting the template into layers');
-      const { layers, blurRect } = await exportLayers(story, (i, n) => showNotice(`Preparing the template... ${i}/${n}`));
+      const intro = Boolean(introBox?.checked);
+      diag.add(`entrance animation in the video: ${intro ? 'yes' : 'no'}`);
+      const { layers, blurRect } = await exportLayers(story, (i, n) => showNotice(`Preparing the template... ${i}/${n}`), { intro });
       let result = null;
       if (fast.ok) {
         try {
           diag.add('step 2: making the video frame by frame (fast way)');
           showNotice('Making the video...');
           result = await convertVideo({
-            file: videoFile, layers, blurRect, signal: controller.signal, onLog: diag.add,
+            file: videoFile, layers, blurRect, intro, signal: controller.signal, onLog: diag.add,
             onProgress: (f) => showNotice(`Making the video... ${Math.round(f * 100)}%`),
           });
         } catch (err) {
@@ -776,7 +794,7 @@ function init() {
       }
       if (!result) {
         const rec = await recordVideo({
-          src: videoUrl, layers, blurRect, format, signal: controller.signal, onLog: diag.add,
+          src: videoUrl, layers, blurRect, intro, format, signal: controller.signal, onLog: diag.add,
           onProgress: (f) => showNotice(`Recording the video... ${Math.round(f * 100)}%. This takes as long as the clip; keep this tab open and in front.`),
         });
         result = { blob: rec.blob, ext: format.ext, cut: rec.cut, noSound: false };
@@ -808,13 +826,16 @@ function init() {
   window.__exportOverlay = () => exportPng(story, { overlay: true });   // tests: the transparent template
   window.__exportLayers = () => exportLayers(story);                    // tests: the template cut into layers
 
-  const floating = startFloating(story);
+  const floating = startMotion(story);
   form.addEventListener('input', floating.now);   // fresh nodes after a re-render go straight to their pose
   form.addEventListener('change', floating.now);
+  replay?.addEventListener('click', () => floating.replay());
 
   update();
   floating.now();
   fit();
+  // the entrance plays once the lettering fonts are in (a hold of at most 1.5 s)
+  floating.play(Promise.all([document.fonts.load('150px "Kaushan Script"', 'Live'), document.fonts.load('900 58px Unbounded', 'REPORT')]));
 }
 
 if (typeof document !== 'undefined') init();

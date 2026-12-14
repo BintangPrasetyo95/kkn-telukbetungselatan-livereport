@@ -7,7 +7,8 @@
 //
 // Assets that float carry data-float="<id>". An HTML element is moved with the individual CSS `translate` and
 // `rotate` properties (they compose with the element's own `transform`); an SVG <g> wrapper is moved with its
-// `transform` attribute, which nothing else uses.
+// `transform` attribute, which nothing else uses. Applying a pose to the page is js/motion.js; the entrance on top of
+// this idle motion is js/enter.js.
 //
 // Kept steady on purpose: the title and the REPORT tag (text people read), and the Instagram bar (it is flush to
 // three edges, so moving it would open gaps). The logo pill is flush to the right edge, so it only moves vertically.
@@ -29,6 +30,7 @@ export const FLOATS = {
   giants:    { ax: 3, ay: 5, rot: 0,   period: 7.0, phase: 0.0 },
   confettiA: { ax: 4, ay: 8, rot: 0,   period: 5.2, phase: 1.3 },
   confettiB: { ax: 5, ay: 7, rot: 0,   period: 6.1, phase: 3.0 },
+  confettiC: { ax: 4, ay: 6, rot: 0,   period: 5.7, phase: 2.2 },   // the bright confetti over the title's dish
   // lower part
   clothLow:  { ax: 6, ay: 4, rot: 0,   period: 9.0, phase: 0.7 },
   ring:      { ax: 0, ay: 7, rot: 1.5, period: 6.4, phase: 5.0 },
@@ -64,66 +66,4 @@ export function floatAt(id, t) {
     dy: f.ay ? f.ay * Math.sin(w * t + f.phase) : 0,
     rot: f.rot ? f.rot * Math.sin(w * 0.7 * t + f.phase + 0.9) : 0,
   };
-}
-
-const isSvgPart = (el) => typeof SVGGraphicsElement !== 'undefined' && el instanceof SVGGraphicsElement && !(el instanceof SVGSVGElement);
-const pivots = new WeakMap();
-
-/** The centre of an SVG wrapper in its parent's coordinates (cached: the wrapper's content never changes). */
-function pivotOf(el) {
-  let p = pivots.get(el);
-  if (!p) {
-    let b = { x: 0, y: 0, width: 0, height: 0 };
-    try { b = el.getBBox(); } catch { /* not rendered */ }
-    p = [b.x + b.width / 2, b.y + b.height / 2];
-    if (b.width || b.height) pivots.set(el, p);
-  }
-  return p;
-}
-
-/**
- * Puts one asset at its place for time `t`.
- * @param {Element} el an element with data-float
- * @param {number} t seconds
- */
-export function applyFloat(el, t) {
-  const { dx, dy, rot } = floatAt(/** @type {HTMLElement} */ (el).dataset.float, t);
-  if (isSvgPart(el)) {
-    let turn = '';
-    if (rot) { const [cx, cy] = pivotOf(el); turn = ` rotate(${rot.toFixed(3)} ${cx.toFixed(1)} ${cy.toFixed(1)})`; }
-    el.setAttribute('transform', `translate(${dx.toFixed(2)} ${dy.toFixed(2)})${turn}`);
-  } else {
-    const style = /** @type {HTMLElement} */ (el).style;
-    style.translate = `${dx.toFixed(2)}px ${dy.toFixed(2)}px`;
-    style.rotate = rot ? `${rot.toFixed(3)}deg` : '';
-  }
-}
-
-/** Puts every floating asset under `root` at its place for time `t`. */
-export function applyFloats(root, t) {
-  for (const el of root.querySelectorAll('[data-float]')) applyFloat(el, t);
-}
-
-/** Takes the motion off every floating asset under `root` (used on the copy that gets exported). */
-export function restFloats(root) {
-  for (const el of root.querySelectorAll('[data-float]')) {
-    if (isSvgPart(el)) el.removeAttribute('transform');
-    else { /** @type {HTMLElement} */ (el).style.removeProperty('translate'); /** @type {HTMLElement} */ (el).style.removeProperty('rotate'); }
-  }
-}
-
-/**
- * Starts the preview loop. Nothing moves when the person asked their system for reduced motion.
- * @param {Element} root the live story
- * @returns {{now: () => void, stop: () => void}} now() re-applies the current pose (call it after a re-render, so
- *   fresh nodes do not sit at rest for a frame)
- */
-export function startFloating(root) {
-  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (calm) return { now() {}, stop() {} };
-  let raf = 0;
-  const clock = () => performance.now() / 1000;
-  const loop = () => { applyFloats(root, clock()); raf = requestAnimationFrame(loop); };
-  raf = requestAnimationFrame(loop);
-  return { now: () => applyFloats(root, clock()), stop: () => cancelAnimationFrame(raf) };
 }
