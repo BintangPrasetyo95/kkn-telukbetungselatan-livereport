@@ -20,7 +20,7 @@ const STALL_MS = 20000;
 let loading = null;
 /** Loads the library once. @returns {Promise<any>} */
 function loadMediabunny() {
-  loading ||= import('../vendor/mediabunny/mediabunny.min.mjs');
+  loading ||= import('../vendor/mediabunny/mediabunny.min.mjs').catch((err) => { loading = null; throw err; });   // a network blip must not disable the fast way until reload
   return loading;
 }
 
@@ -134,6 +134,11 @@ export async function convertVideo({ file, layers, blurRect = null, onProgress, 
 
     for (const d of conversion.discardedTracks) onLog(`a ${d.track.type} track was left out: ${d.reason}`);
     const noSound = Boolean(audioTrack) && !conversion.utilizedTracks.some((t) => t.type === 'audio');
+    // a conversion stays "valid" when only the sound survives (e.g. HEVC footage this browser cannot decode): that would
+    // save a file with no picture, so a missing video track is a failure here
+    if (!conversion.utilizedTracks.some((t) => t.type === 'video')) {
+      throw new Unsupported(`the picture of this clip cannot be decoded here (${conversion.discardedTracks.filter((d) => d.track.type === 'video').map((d) => d.reason).join('; ') || 'no video track used'}); the file's video codec is ${videoTrack.codec || 'unknown'}`);
+    }
     if (!conversion.isValid) throw new Unsupported(`the clip cannot be converted here (${conversion.discardedTracks.map((d) => `${d.track.type}: ${d.reason}`).join('; ') || 'no usable track'})`);
     if (noSound) onLog('the sound could not be kept: the video will have no audio');
 
@@ -171,6 +176,7 @@ export async function convertVideo({ file, layers, blurRect = null, onProgress, 
       clearInterval(watchdog);
       signal?.removeEventListener('abort', onAbort);
     }
+    if (frames === 0) throw new Error('The converter finished without drawing a single frame.');
     onProgress?.(1);
     const buffer = target.buffer;
     if (!buffer || !buffer.byteLength) throw new Error('The converter finished but wrote an empty file.');

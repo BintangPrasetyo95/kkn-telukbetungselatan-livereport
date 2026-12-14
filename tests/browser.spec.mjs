@@ -1703,6 +1703,45 @@ test('video: a clip with sound keeps it, as AAC, in the MP4', async () => {
   });
 });
 
+test('video: when only the sound of a clip can be decoded, no picture-less file is saved: the real-time path takes over', async () => {
+  const clip = await makeClip(2, { sound: true });
+  await withEditor({
+    setup: async (context) => {
+      await context.addInitScript(() => {
+        // like HEVC footage on a browser without an HEVC decoder: the picture cannot be decoded, the sound can
+        VideoDecoder.isConfigSupported = async (config) => ({ supported: false, config });
+        const orig = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+        MediaRecorder.isTypeSupported = (m) => !m.startsWith('video/mp4') && orig(m);
+      });
+    },
+  }, async (p) => {
+    await loadClip(p, clip);
+    const [download] = await Promise.all([p.waitForEvent('download', { timeout: 90000 }), p.click('#download-video')]);
+    assert.match(download.suggestedFilename(), /\.webm$/, 'the file came from the real-time recording, which has a picture');
+    const log = await p.evaluate(() => document.getElementById('diag-log').textContent);
+    assert.match(log, /the fast way failed: the picture of this clip cannot be decoded here/, 'the log says why');
+    assert.match(log, /falling back to real-time recording/);
+    assert.match(log, /recording finished/);
+  });
+});
+
+test('video: a second tap on Download video while it is starting does not start a second export', async () => {
+  const clip = await makeClip(1);
+  await withEditor({}, async (p) => {
+    await loadClip(p, clip);
+    const downloads = [];
+    p.on('download', (d) => downloads.push(d));
+    // two taps in the same task: the second must find the button already locked
+    await p.evaluate(() => { const b = document.getElementById('download-video'); b.click(); b.click(); });
+    await p.waitForFunction(() => document.getElementById('cancel-video').hidden && !document.getElementById('download-video').disabled
+      && /saved/i.test(document.getElementById('notice').textContent), null, { timeout: 60000 });
+    await p.waitForTimeout(500);
+    assert.equal(downloads.length, 1, 'one file, not two');
+    const starts = await p.evaluate(() => document.getElementById('diag-log').textContent.match(/^\[.*\] Video export$/gm)?.length || 0);
+    assert.equal(starts, 1, 'the log has one export');
+  });
+});
+
 test('video: Cancel stops the fast way too, and the editor is usable again', async () => {
   const clip = await makeClip(4);
   await withEditor({

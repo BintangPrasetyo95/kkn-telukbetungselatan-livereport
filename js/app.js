@@ -726,6 +726,12 @@ function init() {
    * browser cannot do it, or it fails, the clip is recorded in real time instead. Every stage goes to the export log.
    */
   const runVideoExport = async () => {
+    // lock the buttons first: loading the video library can take a few seconds on a slow network, and a second tap
+    // must not start a second export
+    button.disabled = true;
+    videoButton.disabled = true;
+    showError('');
+    showNotice('Preparing the video export...');
     diag.reset('Video export');
     diag.add(`browser: ${navigator.userAgent}`);
     diag.add(`device: ${navigator.hardwareConcurrency || '?'} cores, ${navigator.deviceMemory ? `${navigator.deviceMemory} GB memory` : 'memory not reported'}, `
@@ -736,17 +742,17 @@ function init() {
     diag.add(`fast way (WebCodecs): ${fast.ok ? 'available' : `not available, ${fast.reason}`}`);
     diag.add(`real-time recording: ${format ? `available (${format.mime})` : 'not available'}`);
     if (!videoFile || (!fast.ok && !format)) {
+      showNotice('');
       showError('This browser cannot make the video. Use Chrome or Edge on a computer, or Safari 16.4 or newer.');
       diag.open();
+      button.disabled = false;
+      videoButton.disabled = false;
       return;
     }
     const controller = new AbortController();
     exportingVideo = controller;
-    button.disabled = true;
-    videoButton.disabled = true;
     cancelButton.hidden = false;
     videoEl?.pause();
-    showError('');
     showNotice('Preparing the template...');
     try {
       diag.add('step 1: cutting the template into layers');
