@@ -1746,9 +1746,10 @@ test('video: a second tap on Download video while it is starting does not start 
 });
 
 test('video: the entrance animation covers the first seconds with the field, then the clip shows', async () => {
-  const clip = await makeClip(8);   // recorded in real time but it comes out about half as long: it must outlast the entrance (2.4 s)
+  const clip = await makeClip(8);   // the headless recorder keeps only ~6 s of it; it must outlast the entrance (2.4 s) either way
   await withEditor({}, async (p) => {
     await loadClip(p, clip, { intro: true });
+    const sourceSeconds = await p.evaluate(() => document.querySelector('#story .bg video').duration);
     const [download] = await Promise.all([p.waitForEvent('download', { timeout: 120000 }), p.click('#download-video')]);
     const fs = await import('node:fs/promises');
     const bytes = await fs.readFile(await download.path());
@@ -1771,6 +1772,7 @@ test('video: the entrance animation covers the first seconds with the field, the
       const dur = v.duration;
       return { dur, early: await frame(0.3), mid: await frame(2.0), late: await frame(Math.min(3.4, dur - 0.15)) };
     }, bytes.toString('base64'));
+    assert.ok(Math.abs(out.dur - sourceSeconds) < 0.3, `the video is as long as the clip (${sourceSeconds} s in, ${out.dur} s out): the entrance sits on top of it, it does not replace its start`);
     assert.ok(out.dur > 3, `the test clip outlasts the entrance: ${out.dur} s`);
     assert.ok(out.early.clipLike < 0.05, `at 0.3 s the field covers the clip: ${out.early.clipLike}`);
     assert.ok(out.mid.clipLike > 0.3, `the clip is back across the middle by 2.0 s: ${out.mid.clipLike}`);
