@@ -56,6 +56,7 @@ export const ENTER = {
   doc1:      { kind: 'glide', delay: 1.10, dur: 0.9,  pull: 0.1,  scale: 0.9, rot: 0 },   // the Documentation layout's frames, one after the other
   doc2:      { kind: 'glide', delay: 1.22, dur: 0.9,  pull: 0.1,  scale: 0.9, rot: 0 },
   doc3:      { kind: 'glide', delay: 1.34, dur: 0.9,  pull: 0.1,  scale: 0.9, rot: 0 },
+  docCaption: { kind: 'fade', delay: 1.45, dur: 0.8 },   // the Documentation layout's caption strip, arriving with the frames
   logos:     { kind: 'slide', delay: 1.35, dur: 0.8,  dx: 160 },
   lowdeco:   { kind: 'fade',  delay: 1.10, dur: 0.9 },
   bar:       { kind: 'rise',  delay: 1.45, dur: 0.8,  dy: 120 },

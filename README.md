@@ -1,6 +1,6 @@
 # KKN Live Report
 
-A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. The default **Frame** layout is a full-bleed photo with a holographic poster look: a chrome title, a big REPORT sticker, KKN Teluk Betung Selatan 2027 stickers, the Instagram account on a bottom bar, a frosted date tile and two logo chips (fill in the Date and Instagram fields); the Photo, Announcement and Stats layouts are still in the layout menu. Nothing is uploaded: the photo stays in the browser.
+A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. The default **Frame** layout is a full-bleed photo with a holographic poster look: a chrome title, a big REPORT sticker, KKN Teluk Betung Selatan 2027 stickers, the Instagram account on a bottom bar, a frosted date tile and two logo chips (fill in the Date and Instagram fields); **Dokumentasi** puts one to three photos in tilted glass frames inside the same design; the Photo, Announcement and Stats layouts are still in the layout menu. Nothing is uploaded: the photo stays in the browser.
 
 ## Run it
 
@@ -17,6 +17,8 @@ npx serve .
 **Entrance animation.** The Frame layout opens with the whole canvas covered by a field of 3D glass shapes and orange ribbons in three depths, with a big "Live REPORT" in the middle (its own component, not the header). Over about two seconds the lettering breaks apart and leaves, the field spreads outward and fades (the nearest depth flies furthest), and the template glides in and settles; the idle floating then fades in. Every move is a smooth ease in and out, with no bounce. It plays when the page opens and again with **Replay entrance**; it is skipped under reduced motion. The PNG never contains it. For a video, the checkbox **Entrance animation in the video** (on by default) plays the same animation over the first 2.4 seconds of the clip.
 
 **Video export.** With a clip loaded, **Download video** burns the template into it. Two ways, chosen by the browser: the preferred one (WebCodecs, frame by frame: it does not play the clip, so it does not depend on the tab or a hidden video being allowed to run, and it gives an MP4 with the clip's sound as AAC; its speed depends on the device's video encoder, about half of real time on a software encoder) and, where that is missing, a real-time recording (as long as the clip, tab in front). If it fails, or the clip's picture cannot be decoded here, it falls back to the other and says why. The **Export log** above the buttons lists every stage with timestamps (fonts, each template layer, the clip's codec and size, the way chosen and why, frames per second, any event such as a paused video or a background tab, and the failure if there is one); **Copy log** puts it on the clipboard, and it holds no file names or content. A recording that stops getting frames gives up after 6 seconds and says where it stopped and what the video was doing.
+
+**Dokumentasi layout (1 to 3 photos).** Choose **Dokumentasi (1 to 3 photos)** in the layout menu. The single photo input is replaced by **Photos (1 to 3)**: pick one, two or three images at once (in the file picker, select several files; each input keeps its own files when you switch layouts). One photo is one large frame, two are stacked, three are one wide frame over two side by side. Each frame is slightly tilted and shows its photo cover-cropped, and the caption sits in a glass strip under them. With no photo chosen it shows three placeholder frames; with more than three files only the first three are used and a notice says so; a photo the browser cannot read is left out and an error says so. The lime sticker reads **DOKUMENTASI** (the big lettering of the entrance stays "Live REPORT"). It exports as a **PNG only** (standard and High size), always at rest; there is no video here, so a video chosen for the Frame layout is not used and the video buttons stay hidden. The entrance animation and the idle floating apply: the frames glide in one after the other and the caption arrives with them, **Replay entrance** is shown, and the PNG never contains any of it.
 
 Any static host works (`python -m http.server` too). Open the printed `http://localhost:3000` URL. Download PNG saves a file as usual.
 
@@ -50,7 +52,7 @@ npx playwright install chromium
 npm test
 ```
 
-`npm test` runs the pure-logic unit tests (`tests/model.test.mjs`) and the Playwright browser tests (`tests/browser.spec.mjs`: safe zone, empty states, live editing, PNG export size and fidelity).
+`npm test` runs the pure-logic unit tests (`tests/model.test.mjs`, `tests/docs.test.mjs`, `tests/enter.test.mjs`, `tests/float.test.mjs`) and the Playwright browser tests (`tests/browser.spec.mjs`: safe zone, empty states, live editing, PNG export size and fidelity).
 
 ## Layout of the code
 
@@ -62,6 +64,7 @@ npm test
 | `js/decor.js` | `buildDecor()`: static SVG decoration for the Frame layout |
 | `js/hero.js` | `buildHeroTitle()` and `wrapTitle()`: the Frame layout's chrome title |
 | `js/brand.js` | `buildBrand()`: the KKN / 2027 / place sticker pile |
+| `js/docs.js` | `docFrames(count)`: where the Dokumentasi layout's 1 to 3 photo frames sit and how they tilt (pure numbers) |
 | `js/model.js` | Pure data logic: `defaultReport`, `infoChips`, `cleanStats`, `SAFE` |
 
 All text stays inside Instagram's safe zone: y between 250 and 1580, x between 60 and 1020.
@@ -69,7 +72,7 @@ All text stays inside Instagram's safe zone: y between 250 and 1580, x between 6
 ## Add a new layout
 
 1. **`js/model.js`**: add the name to the `Layout` typedef.
-2. **`js/render.js`**: add it to the `LAYOUTS` allow-list at the top of the file (it currently holds `frame`, `photo`, `announcement` and `stats`; unknown names fall back to `frame`). If the layout needs different content, add a branch next to the `if (layout === 'stats')` block. `renderStory` sets `data-layout` on `#story`.
+2. **`js/render.js`**: add it to the `LAYOUTS` allow-list at the top of the file (it currently holds `frame`, `photo`, `announcement`, `stats` and `docs`; unknown names fall back to `frame`; `docs` is rendered through `renderFrame` with `data-layout="frame"` and `data-docs="true"`, which is the way to add a variant of Frame). If the layout needs different content, add a branch next to the `if (layout === 'stats')` block. `renderStory` sets `data-layout` on `#story`.
 3. **`css/story.css`**: add a block scoped by `#story[data-layout="your-name"]`, for example overriding `.glass`, `.title` and `.stage` alignment. Keep everything inside the safe zone (the `.stage` box already is).
 4. **`index.html`**: add an `<option value="your-name">` to the `#layout` select.
 5. **`tests/browser.spec.mjs`**: add the name to the layout lists in the safe-zone tests.

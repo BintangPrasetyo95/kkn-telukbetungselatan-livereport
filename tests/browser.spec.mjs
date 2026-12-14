@@ -6,7 +6,7 @@ import { routeThree } from './three-route.mjs';
 import { defaultReport } from '../js/model.js';
 import { docFrames, DOCS_AREA, DOCS_CAPTION } from '../js/docs.js';
 import { FLOATS, floatAt } from '../js/float.js';
-import { ENTER } from '../js/enter.js';
+import { ENTER, ENTER_END } from '../js/enter.js';
 
 const LONG_TITLE = 'Judul sangat panjang untuk menguji batas aman '.repeat(5).slice(0, 200);
 const LONG_CAPTION = 'Keterangan yang sangat panjang sekali untuk menguji pemotongan teks. '.repeat(8).slice(0, 400);
@@ -650,6 +650,59 @@ test('docs layout: frames are floating pieces (doc1..3) with an entrance, and re
     assert.equal(r.translate, ''); assert.equal(r.rotate, ''); assert.equal(r.scale, ''); assert.equal(r.opacity, '');
     assert.match(r.transform, /^rotate\(-?[\d.]+deg\)$/);
   }
+});
+
+test('docs layout: with motion on, the entrance starts with frames and caption absent, then the frames drift on top of their tilt', async () => {
+  const CAP = ENTER.docCaption;
+  assert.ok(CAP && CAP.kind === 'fade', 'ENTER.docCaption is a fade');
+  assert.ok(CAP.delay >= ENTER.doc3.delay && CAP.delay + CAP.dur <= ENTER_END, 'the caption arrives with the frames, inside the entrance');
+  await withEditor(MOTION, async (p) => {
+    await p.selectOption('#layout', 'docs');
+    await p.waitForFunction(() => document.querySelectorAll('#story .doc-photo').length === 3 && document.querySelector('#story .doc-caption'));
+    assert.equal(await p.getAttribute('#story .doc-caption', 'data-enter'), 'docCaption');
+    // the entrance's first frame, read through applyMotion: the frames and the caption are not there yet, the title block is
+    const first = await p.evaluate(async () => {
+      const { applyMotion } = await import('/js/motion.js');
+      const s = document.getElementById('story');
+      applyMotion(s, 3, 0);
+      const op = (sel) => [...s.querySelectorAll(sel)].map((e) => Number(e.style.opacity === '' ? 1 : e.style.opacity));
+      return { frames: op('.doc-photo'), caption: op('.doc-caption'), hero: op('.hero') };
+    });
+    assert.deepEqual(first.frames, [0, 0, 0], 'frames absent at t = 0');
+    assert.deepEqual(first.caption, [0], 'the caption is absent at t = 0 too, not alone over the veil');
+    // after the entrance: the frames float (translate changes) and keep their inline tilt; title and bar stay put
+    await entranceOver(p);
+    const tilts = await p.locator('#story .doc-photo').evaluateAll((es) => es.map((e) => e.style.transform));
+    assert.equal(tilts.length, 3);
+    const samples = [];
+    for (let i = 0; i < 5; i++) {
+      samples.push(await p.evaluate(() => {
+        const s = document.getElementById('story');
+        const box = (sel) => { const r = s.querySelector(sel).getBoundingClientRect(); return [r.left, r.top]; };
+        return { translates: [...s.querySelectorAll('.doc-photo')].map((e) => e.style.translate), title: box('.hero-title'), bar: box('.bar') };
+      }));
+      await p.waitForTimeout(250);
+    }
+    for (let i = 0; i < 3; i++) {
+      assert.ok(new Set(samples.map((x) => x.translates[i])).size > 1, `frame ${i + 1} drifts over 1 s: ${samples.map((x) => x.translates[i])}`);
+      assert.ok(samples.every((x) => x.translates[i] !== ''), `frame ${i + 1} floats through the CSS translate property`);
+    }
+    assert.deepEqual(await p.locator('#story .doc-photo').evaluateAll((es) => es.map((e) => e.style.transform)), tilts, 'the inline tilt is untouched by floating');
+    for (const t of tilts) assert.match(t, /^rotate\(-?[\d.]+deg\)$/);
+    assert.equal(new Set(samples.map((x) => x.title.join())).size, 1, 'the title stays put');
+    assert.equal(new Set(samples.map((x) => x.bar.join())).size, 1, 'the bar stays put');
+    // the export copy is at rest: restMotion takes every pose off the frames and the caption, mid-entrance poses included
+    const rest = await p.evaluate(async () => {
+      const { applyMotion, restMotion } = await import('/js/motion.js');
+      const s = document.getElementById('story');
+      applyMotion(s, 3, 0);
+      const copy = s.cloneNode(true);
+      restMotion(copy);
+      return [...copy.querySelectorAll('.doc-photo, .doc-caption')].map((e) => ({ cls: e.className, translate: e.style.translate, rotate: e.style.rotate, scale: e.style.scale, opacity: e.style.opacity }));
+    });
+    assert.equal(rest.length, 4);
+    for (const r of rest) assert.deepEqual([r.translate, r.rotate, r.scale, r.opacity], ['', '', '', ''], `${r.cls} is at rest in the export`);
+  });
 });
 
 test('editor: frame export keeps the logos, the stickers and the decor at 1080x1920', async () => {

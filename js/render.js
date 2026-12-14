@@ -260,6 +260,7 @@ function buildDocPhotos(urls, caption) {
   });
   if (caption) {
     const strip = el('div', 'doc-caption');
+    strip.dataset.enter = 'docCaption';
     strip.style.cssText = `left:${DOCS_CAPTION.x}px;top:${DOCS_CAPTION.y}px;width:${DOCS_CAPTION.w}px;height:${DOCS_CAPTION.h}px`;
     strip.appendChild(el('div', 'doc-caption-text', caption));
     group.appendChild(strip);
