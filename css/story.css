@@ -42,9 +42,6 @@
 }
 
 #story {
-  --safe-top: 250px;      /* top 250 kept clear of Instagram UI */
-  --safe-bottom: 340px;   /* bottom 340 kept clear */
-  --safe-side: 60px;
   position: relative;
   width: 1080px;
   height: 1920px;
@@ -90,75 +87,6 @@
     linear-gradient(90deg, rgba(11, 61, 51, .28) 0%, rgba(11, 61, 51, 0) 18%, rgba(11, 61, 51, 0) 82%, rgba(11, 61, 51, .28) 100%);
 }
 
-/* ---------- top row: pill + tag ---------- */
-#story .top {
-  position: absolute;
-  top: var(--safe-top);
-  left: var(--safe-side);
-  right: var(--safe-side);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-}
-#story .pill,
-#story .tag {
-  display: inline-flex;
-  align-items: center;
-  height: 76px;
-  padding: 0 32px;
-  border-radius: 999px;
-  font-size: 34px;
-  line-height: 1;
-  background: linear-gradient(145deg, rgba(255, 255, 255, .26), rgba(255, 255, 255, .12));
-  border: 1px solid rgba(255, 255, 255, .4);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 12px 32px rgba(var(--ink-shadow), .22);
-  -webkit-backdrop-filter: blur(30px) saturate(170%);
-  backdrop-filter: blur(30px) saturate(170%);
-}
-#story .pill {
-  gap: 16px;
-  font-weight: 800;
-  letter-spacing: .14em;
-}
-#story .tag {
-  min-width: 0;
-  max-width: 640px;
-  font-weight: 600;
-  letter-spacing: .02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: block;
-  line-height: 74px;
-}
-#story .dot {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: var(--jade-bright);
-  box-shadow: 0 0 0 0 rgba(47, 214, 164, .7), 0 0 14px rgba(47, 214, 164, .9);
-  animation: live-pulse 1.6s ease-out infinite;
-}
-@keyframes live-pulse {
-  0% { box-shadow: 0 0 0 0 rgba(47, 214, 164, .7), 0 0 14px rgba(47, 214, 164, .9); }
-  70% { box-shadow: 0 0 0 16px rgba(47, 214, 164, 0), 0 0 14px rgba(47, 214, 164, .9); }
-  100% { box-shadow: 0 0 0 0 rgba(47, 214, 164, 0), 0 0 14px rgba(47, 214, 164, .9); }
-}
-
-/* ---------- stage: the safe area below the top row ---------- */
-#story .stage {
-  position: absolute;
-  top: calc(var(--safe-top) + 76px + 40px);
-  bottom: var(--safe-bottom);
-  left: var(--safe-side);
-  right: var(--safe-side);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-#story[data-layout="photo"] .stage { align-items: flex-end; }
-
 /* ---------- glass ---------- */
 #story .glass {
   position: relative;
@@ -187,172 +115,6 @@
 /* Never let flex squeeze a clamped box: a squeezed box slices the last line through the glyphs
    instead of ending it with an ellipsis. Worst-case content is sized to fit the stage instead. */
 #story .glass > * { flex-shrink: 0; }
-
-#story .eyebrow {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 24px;
-  min-width: 0;
-}
-#story .date {
-  /* free text: keeps its natural width up to 55% of the row, then ellipsizes, so a long
-     date can never push the program label or the card edge out of the safe zone */
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 55%;
-  font-size: 28px;
-  line-height: 1.2;
-  font-weight: 500;
-  letter-spacing: .04em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: rgba(255, 255, 255, .88);
-}
-#story .program {
-  flex: 0 1 auto;
-  min-width: 0;
-  font-size: 30px;
-  line-height: 1.2;
-  font-weight: 650;
-  letter-spacing: .16em;
-  text-transform: uppercase;
-  color: var(--mint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#story .title,
-#story .caption {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  margin: 0;
-}
-#story .title {
-  font-size: 84px;
-  line-height: 1.12;
-  font-weight: 800;
-  letter-spacing: -.025em;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-#story .caption {
-  font-size: 40px;
-  line-height: 1.36;
-  font-weight: 350;
-  color: rgba(255, 255, 255, .94);
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-/* ---------- chips ---------- */
-#story .chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 14px;
-  min-width: 0;
-}
-#story .chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  max-width: 100%;
-  min-width: 0;
-  padding: 14px 26px 14px 20px;
-  border-radius: 999px;
-  font-size: 30px;
-  line-height: 1.2;
-  font-weight: 550;
-  background: rgba(255, 255, 255, .17);
-  border: 1px solid rgba(255, 255, 255, .34);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35);
-}
-#story .chip .icon {
-  flex: none;
-  width: 34px;
-  height: 34px;
-  fill: none;
-  stroke: var(--mint);
-  stroke-width: 1.9;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-#story .chip-text {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* ---------- announcement ---------- */
-#story[data-layout="announcement"] .glass { padding: 64px; gap: 30px; }
-#story[data-layout="announcement"] .title {
-  font-size: 104px;
-  line-height: 1.1;
-  letter-spacing: -.03em;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
-}
-#story[data-layout="announcement"] .caption {
-  font-size: 44px;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-
-/* ---------- stats ---------- */
-#story[data-layout="stats"] .title {
-  font-size: 76px;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-#story .tiles {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-}
-#story .tiles[data-count="1"] { grid-template-columns: 1fr; }
-#story .tiles[data-count="3"] .tile:last-child { grid-column: 1 / -1; }
-#story .tile {
-  --avail: 340px;
-  min-width: 0;
-  padding: 28px 36px 30px;
-  border-radius: 44px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: linear-gradient(160deg, rgba(255, 255, 255, .22), rgba(255, 255, 255, .09));
-  border: 1px solid rgba(255, 255, 255, .34);
-  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .45);
-}
-#story .tiles[data-count="1"] .tile,
-#story .tiles[data-count="3"] .tile:last-child { --avail: 776px; }
-#story .tile .value {
-  font-size: clamp(52px, calc(var(--avail) * 1.55 / var(--len, 3)), 120px);
-  line-height: 1.02;
-  font-weight: 800;
-  letter-spacing: -.03em;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum" 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#story .tile .label {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  overflow-wrap: anywhere;
-  font-size: 32px;
-  line-height: 1.25;
-  font-weight: 400;
-  color: var(--mint);
-}
-
 /* ---------- frame (holographic) ----------
    After the reference style: the photo runs full bleed, a script word over huge chrome type at the top,
    iridescent glass shapes bleeding off the edges, a pale bar at the bottom and a tall frosted date tile.
@@ -702,9 +464,7 @@
    js/app.js renders an off-screen clone with the .story-export class through html-to-image. There the
    glass blur comes from a .frost layer (a blurred copy of the backdrop) because Safari drops
    backdrop-filter inside the SVG image the export uses. */
-#story.story-export .glass,
-#story.story-export .pill,
-#story.story-export .tag {
+#story.story-export .glass {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -713,4 +473,3 @@
   overflow: hidden;
   pointer-events: none;
 }
-#story.story-export .dot { animation: none; }

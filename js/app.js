@@ -10,7 +10,6 @@ import { DOCS_MAX } from './docs.js';
 
 const STORY_W = 1080;
 const STORY_H = 1920;
-const STAT_ROWS = 4;
 /** Frame export: how far a frost layer's photo extends past the canvas (more than 3 sigma of the biggest blur). */
 const FROST_PAD = 120;
 
@@ -30,25 +29,18 @@ export function readForm(form, photoUrl, video = null, photoUrls = []) {
   const f = form.elements;
   const val = (name) => String(f[name]?.value ?? '');
   const day = Number.parseInt(val('dayNo'), 10);
-  const stats = [];
-  for (let n = 1; n <= STAT_ROWS; n++) {
-    stats.push({ label: val(`statLabel${n}`), value: val(`statValue${n}`) });
-  }
   return {
-    layout: /** @type {any} */ (val('layout') || 'photo'),
-    program: val('program'),
+    layout: /** @type {any} */ (val('layout') || 'frame'),
     title: val('title'),
     caption: val('caption'),
     location: val('location'),
     time: val('time'),
     dayNo: Number.isFinite(day) && day > 0 ? day : null,
-    dateText: val('dateText'),
     date: val('date'),
     instagram: val('instagram'),
     photoUrl: photoUrl || null,
     photoUrls: photoUrls.slice(0, DOCS_MAX),
     ...(video ? { video } : {}),
-    stats,
   };
 }
 
@@ -143,7 +135,7 @@ async function coverPhoto(img, pad = 0, k = 1, box = [STORY_W, STORY_H]) {
  * @param {HTMLElement} root the off-screen story copy, attached to the document
  */
 function bakeLineClamps(root) {
-  for (const el of root.querySelectorAll('.title, .caption, .tile .label, .doc-caption-text')) {
+  for (const el of root.querySelectorAll('.doc-caption-text')) {
     const cs = getComputedStyle(el);
     const lines = Number.parseInt(cs.webkitLineClamp, 10);
     const lineHeight = Number.parseFloat(cs.lineHeight);
@@ -186,7 +178,7 @@ function bakeLineClamps(root) {
  * @returns {Promise<HTMLElement>} the story copy to render
  */
 async function buildExportCopy(story, track, overlay = false, k = 1, intro = false) {
-  const sel = '.pill, .tag, .glass';
+  const sel = '.glass';
   const node = /** @type {HTMLElement} */ (story.cloneNode(true));
   const liveImg = /** @type {HTMLImageElement|null} */ (story.querySelector('.bg img'));
   const glassStyles = [...story.querySelectorAll(sel)].map((el) => {
@@ -227,10 +219,9 @@ async function buildExportCopy(story, track, overlay = false, k = 1, intro = fal
   }
 
   const bg = overlay ? null : node.querySelector('.bg');
-  const frame = node.dataset.layout === 'frame';
   let padUrl = null;
   if (liveImg && bg) {
-    const photo = await coverPhoto(liveImg, frame ? FROST_PAD : 0, k);
+    const photo = await coverPhoto(liveImg, FROST_PAD, k);
     note(photo ? `photo ${liveImg.naturalWidth}x${liveImg.naturalHeight} scaled for the export` : 'photo could not be prepared: exporting without it');
     if (photo) {
       track.urls.push(photo.url);
@@ -257,10 +248,10 @@ async function buildExportCopy(story, track, overlay = false, k = 1, intro = fal
 
   const nodeBox = node.getBoundingClientRect();
   const glasses = [...node.querySelectorAll(sel)];
-  // Frame: the glass elements sit on top of each other (bands, pill, plates), and the preview's
+  // The glass elements sit on top of other pieces, and the preview's
   // backdrop-filter sees everything painted before them. Snapshot the boxes and clones' sources now,
   // before any frost layer is inserted.
-  const earlier = frame ? [...node.children].filter((c) => c !== bg) : [];
+  const earlier = [...node.children].filter((c) => c !== bg);
   const earlierBoxes = new Map(earlier.map((c) => [c, c.getBoundingClientRect()]));
   const frosts = [];
   glasses.forEach((glass, i) => {
@@ -273,13 +264,6 @@ async function buildExportCopy(story, track, overlay = false, k = 1, intro = fal
       + `width:${box.width}px;height:${box.height}px;border-radius:${radius};`;
     const place = `position:absolute;inset:auto;left:${nodeBox.left - box.left}px;top:${nodeBox.top - box.top}px;`
       + `width:${STORY_W}px;height:${STORY_H}px;filter:${blur};`;
-    if (!frame) {
-      const layer = /** @type {HTMLElement} */ (bg.cloneNode(true));
-      layer.style.cssText = place;
-      frost.appendChild(layer);
-      frosts.push({ frost, before: null });
-      return;
-    }
     const layer = document.createElement('div');
     layer.style.cssText = `${place}overflow:visible;`;
     if (padUrl) {
@@ -304,10 +288,7 @@ async function buildExportCopy(story, track, overlay = false, k = 1, intro = fal
     frost.appendChild(layer);
     frosts.push({ frost, before: glass });
   });
-  for (const { frost, before } of frosts) {
-    if (before) before.before(frost); // directly under its glass element
-    else bg.after(frost); // behind .top and .stage, above .bg
-  }
+  for (const { frost, before } of frosts) before.before(frost);   // directly under its glass element
 
   await Promise.all([...host.querySelectorAll('img')].map((img) => img.decode().catch(() => {})));
   return node;
@@ -538,7 +519,6 @@ function init() {
   const story = document.getElementById('story');
   const button = /** @type {HTMLButtonElement} */ (document.getElementById('download'));
   const errorBox = document.getElementById('error');
-  const statsBox = document.getElementById('stats-fields');
   const noticeBox = document.getElementById('notice');
   const videoButton = /** @type {HTMLButtonElement|null} */ (document.getElementById('download-video'));
   const introLabel = document.getElementById('intro-video-label');
@@ -555,7 +535,7 @@ function init() {
     copy: document.getElementById('diag-copy'),
   });
   note = (message) => diag.add(message);
-  if (!form || !stage || !story || !button || !errorBox || !statsBox || !noticeBox || !videoButton || !cancelButton) return;
+  if (!form || !stage || !story || !button || !errorBox || !noticeBox || !videoButton || !cancelButton) return;
 
   let LABEL = 'Download PNG';
   const SHARE_LABEL = 'Share / Save image';
@@ -600,7 +580,6 @@ function init() {
       if (noticeBox.textContent === docsMessages.notice) showNotice('');
       docsMessages = null;
     }
-    statsBox.hidden = report.layout !== 'stats';
     if (photoField) photoField.hidden = report.layout === 'docs';
     if (photosField) photosField.hidden = report.layout !== 'docs';
     renderStory(story, report);
@@ -610,7 +589,6 @@ function init() {
     if (!button.disabled && !pending) button.textContent = LABEL;
     videoButton.hidden = !withClip;
     if (introLabel) introLabel.hidden = !withClip;
-    if (replay) replay.hidden = report.layout !== 'frame' && report.layout !== 'docs';
     if (videoEl && videoEl.paused && !exportingVideo) videoEl.play().catch(() => {});   // re-appending a playing clip pauses it
   };
 
@@ -640,16 +618,10 @@ function init() {
   const def = defaultReport(new Date());
   const set = (name, value) => { form.elements[name].value = value ?? ''; };
   set('layout', def.layout);
-  set('program', def.program);
   set('title', def.title);
   set('caption', def.caption);
-  set('dateText', def.dateText);
   set('date', def.date);
   set('instagram', def.instagram);
-  def.stats.slice(0, STAT_ROWS).forEach((s, i) => {
-    set(`statLabel${i + 1}`, s.label);
-    set(`statValue${i + 1}`, s.value);
-  });
 
   form.addEventListener('submit', (e) => e.preventDefault());
   form.addEventListener('input', update);

@@ -1,6 +1,6 @@
 // Turns a Report into DOM inside the fixed 1080x1920 #story element.
 // All user text goes in via textContent; never innerHTML.
-import { infoChips, cleanStats, dateParts, igHandle } from './model.js';
+import { dateParts, igHandle } from './model.js';
 import { buildDecor } from './decor.js';
 import { buildHeroTitle } from './hero.js';
 import { buildBrand } from './brand.js';
@@ -8,13 +8,13 @@ import { buildIntro } from './intro.js';
 import { calendarUrl, loadCalendar3d } from './calendar3d.js';
 import { docFrames, DOCS_CAPTION, DOCS_MAX } from './docs.js';
 
-/** Fixed brand tag (top row, or plate 1 in the frame layout); the editable program label lives in the card. */
+/** Fixed brand text, shown in the bottom bar when there is no Instagram handle. */
 const TAG_TEXT = 'KKN TBS 2027';
 const PLACEHOLDER_URL = new URL('../assets/placeholder.png', import.meta.url).href;
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-const LAYOUTS = ['frame', 'photo', 'announcement', 'stats', 'docs'];
+const LAYOUTS = ['frame', 'docs'];
 
 /** The two logo files baked into the frame layout. Replace the files to replace the logos. */
 const LOGO_FILES = ['assets/logos/logo-3.png', 'assets/logos/logo-2.png', 'assets/logos/logo-1.png']; // left to right: logo 3 is the leftmost
@@ -64,52 +64,13 @@ function buildBg(report) {
   if (report.layout === 'frame' && report.video) {
     // a clip: the same element is re-appended on every render (see app.js), so typing does not restart it
     bg.appendChild(report.video);
-  } else if (report.layout === 'photo' || report.layout === 'frame') {
+  } else if (report.layout === 'frame') {
     const img = el('img', report.photoUrl ? '' : 'placeholder');
     img.alt = '';
     img.src = report.photoUrl || PLACEHOLDER_URL; // no photo yet: show the grey placeholder picture
     bg.appendChild(img);
   }
   return bg;
-}
-
-function buildTop(report) {
-  const top = el('div', 'top');
-  const pill = el('div', 'pill');
-  pill.appendChild(el('span', 'dot'));
-  pill.appendChild(document.createTextNode('LIVE'));
-  top.appendChild(pill);
-  top.appendChild(el('div', 'tag', TAG_TEXT));
-  return top;
-}
-
-/** @param {import('./model.js').Report} report @param {string[]} [skip] chip icons to leave out */
-function buildChips(report, skip = []) {
-  const chips = infoChips(report).filter((c) => !skip.includes(c.icon));
-  if (!chips.length) return null;
-  const wrap = el('div', 'chips');
-  for (const c of chips) {
-    const chip = el('div', `chip chip-${c.icon}`);
-    chip.appendChild(icon(c.icon));
-    chip.appendChild(el('span', 'chip-text', c.text));
-    wrap.appendChild(chip);
-  }
-  return wrap;
-}
-
-function buildTiles(rows) {
-  if (!rows.length) return null;
-  const tiles = el('div', 'tiles');
-  tiles.dataset.count = String(rows.length);
-  for (const row of rows) {
-    const tile = el('div', 'tile');
-    const value = el('div', 'value', row.value);
-    value.style.setProperty('--len', String(Math.max(2, [...row.value].length)));
-    tile.appendChild(value);
-    if (row.label) tile.appendChild(el('div', 'label', row.label));
-    tiles.appendChild(tile);
-  }
-  return tiles;
 }
 
 /**
@@ -248,7 +209,7 @@ function buildDocPhotos(urls, caption) {
   const shown = urls.filter(Boolean).slice(0, DOCS_MAX);
   const group = el('div', 'doc-photos');
   const sources = shown.length ? shown : Array(DOCS_MAX).fill(PLACEHOLDER_URL);
-  docFrames(sources.length).forEach((f, i) => {
+  docFrames(sources.length, Boolean(caption)).forEach((f, i) => {
     const frame = el('div', 'doc-photo');
     frame.dataset.float = `doc${i + 1}`;
     frame.style.cssText = `left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px;transform:rotate(${f.rot}deg)`;
@@ -316,40 +277,5 @@ export function renderStory(root, report) {
   if (docs) root.dataset.docs = 'true'; else delete root.dataset.docs;
 
   root.appendChild(buildBg({ ...report, layout }));
-  if (layout === 'frame' || docs) {
-    renderFrame(root, report, docs);
-    return;
-  }
-  root.appendChild(buildTop(report));
-
-  const card = el('div', 'glass card');
-
-  const program = clean(report.program);
-  const date = clean(report.dateText);
-  if (program || date) {
-    const eyebrow = el('div', 'eyebrow');
-    if (program) eyebrow.appendChild(el('div', 'program', program));
-    if (date) eyebrow.appendChild(el('div', 'date', date));
-    card.appendChild(eyebrow);
-  }
-
-  const title = clean(report.title);
-  if (title) card.appendChild(el('div', 'title', title));
-
-  if (layout === 'stats') {
-    const tiles = buildTiles(cleanStats(report.stats));
-    if (tiles) card.appendChild(tiles);
-  } else {
-    const caption = clean(report.caption);
-    if (caption) card.appendChild(el('div', 'caption', caption));
-  }
-
-  const chips = buildChips(report);
-  if (chips) card.appendChild(chips);
-
-  // No empty glass card when there is nothing to put in it.
-  if (!card.hasChildNodes()) return;
-  const stage = el('div', 'stage');
-  stage.appendChild(card);
-  root.appendChild(stage);
+  renderFrame(root, report, docs);
 }

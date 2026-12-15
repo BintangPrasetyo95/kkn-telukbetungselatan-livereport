@@ -24,9 +24,6 @@
         <select id="layout" name="layout">
           <option value="frame" selected>Live Report</option>
           <option value="docs">Dokumentasi (1 to 3 photos)</option>
-          <option value="photo">Photo story</option>
-          <option value="announcement">Announcement</option>
-          <option value="stats">Stats</option>
         </select>
       </label>
 
@@ -36,37 +33,14 @@
       <label class="ed-field" id="photos-field" hidden><span>Photos (1 to 3)</span>
         <input type="file" name="photos" accept="image/*" multiple>
       </label>
-      <p class="ed-hint">The photo or video stays on this device. A photo is used by the Live Report and Photo layouts; a video only by Live Report, which can then export the finished video. The Dokumentasi layout takes 1 to 3 photos instead (no video); each input keeps its own files when you switch layouts. Date feeds the Live Report date tile; Date text is for the other layouts.</p>
+      <p class="ed-hint">The photos and the video stay on this device. Live Report takes one photo or video and can export the finished video; Dokumentasi takes 1 to 3 photos instead (no video, and its caption sits under them). Each input keeps its own files when you switch layouts.</p>
 
-      <label class="ed-field"><span>Program</span>
-        <input type="text" name="program" maxlength="80" placeholder="Program Kerja">
-      </label>
       <label class="ed-field"><span>Title</span>
         <input type="text" name="title" maxlength="200" placeholder="Gotong Royong Bersama Warga">
       </label>
       <label class="ed-field"><span>Caption</span>
         <textarea name="caption" maxlength="400" rows="3" placeholder="Hari ini kami membersihkan saluran air bersama warga."></textarea>
       </label>
-
-      <fieldset id="stats-fields" class="ed-stats" hidden>
-        <legend class="ed-legend">Stats (up to 4, rows without a value are skipped)</legend>
-        <div class="ed-stat-row">
-          <input type="text" name="statLabel1" aria-label="Stat 1 label" placeholder="Label, mis. Peserta">
-          <input type="text" name="statValue1" aria-label="Stat 1 value" placeholder="Value, mis. 25">
-        </div>
-        <div class="ed-stat-row">
-          <input type="text" name="statLabel2" aria-label="Stat 2 label" placeholder="Label">
-          <input type="text" name="statValue2" aria-label="Stat 2 value" placeholder="Value">
-        </div>
-        <div class="ed-stat-row">
-          <input type="text" name="statLabel3" aria-label="Stat 3 label" placeholder="Label">
-          <input type="text" name="statValue3" aria-label="Stat 3 value" placeholder="Value">
-        </div>
-        <div class="ed-stat-row">
-          <input type="text" name="statLabel4" aria-label="Stat 4 label" placeholder="Label">
-          <input type="text" name="statValue4" aria-label="Stat 4 value" placeholder="Value">
-        </div>
-      </fieldset>
 
       <label class="ed-field"><span>Location</span>
         <input type="text" name="location" maxlength="40" placeholder="mis. Kelurahan Kota Karang">
@@ -84,9 +58,6 @@
       </label>
       <label class="ed-field"><span>Date</span>
         <input type="date" name="date">
-      </label>
-      <label class="ed-field"><span>Date text</span>
-        <input type="text" name="dateText" maxlength="60" placeholder="13 Desember 2026">
       </label>
     </form>
   </main>
