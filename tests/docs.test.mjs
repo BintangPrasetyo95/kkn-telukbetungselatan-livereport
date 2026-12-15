@@ -43,8 +43,8 @@ function distance(a, b) {
 
 test('the documented constants', () => {
   assert.equal(DOCS_MAX, 3);
-  assert.deepEqual(DOCS_AREA, { x: 60, y: 350, w: 960, h: 800 });
-  assert.deepEqual(DOCS_CAPTION, { x: 60, y: 1164, w: 960, h: 80 });
+  assert.deepEqual(DOCS_AREA, { x: 60, y: 350, w: 960, h: 966 });
+  assert.deepEqual(DOCS_CAPTION, { x: 60, y: 1340, w: 960, h: 80 });
 });
 
 test('docFrames returns one frame per photo, each with a box and a tilt', () => {

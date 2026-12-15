@@ -295,7 +295,7 @@ test('frame: structure, constant texts and logos', async () => {
 
   const near = (a, b, msg) => assert.ok(Math.abs(a - b) <= 1, `${msg}: ${a} vs ${b}`);
   const bar = await boxOf('.bar'); const tile = await boxOf('.datetile'); const pill = await boxOf('.logos');
-  near(bar.left, 0, 'bar left'); near(bar.right, 1080, 'bar right'); near(bar.top, 1730, 'bar top'); near(bar.bottom, 1920, 'bar bottom');
+  near(bar.left, 0, 'bar left'); near(bar.right, 1080, 'bar right'); near(bar.top, 1776, 'bar top'); near(bar.bottom, 1920, 'bar bottom');
   assert.ok(tile.top < bar.top && tile.bottom > bar.top && tile.bottom < bar.bottom, `date tile rises out of the bar ${JSON.stringify(tile)}`);
   assert.ok(Math.abs(pill.right - 1080) <= 1, 'logo pill is flush to the right edge');
   const brand = await boxOf('.brand');
@@ -558,14 +558,24 @@ test('docs layout: the order keeps the header text above the photos and the stic
   for (const cls of ['hero', 'infos', 'brand', 'bar', 'datetile', 'logos']) assert.ok(at('doc-photos') < at(cls), `photos are under .${cls}`);
 });
 
-test('docs layout: the lime sticker reads DOKUMENTASI and fits the canvas; other layouts are unchanged', async () => {
+test('docs layout: the header says Dokumentasi, not Live REPORT (no lime tag, no live dot); other layouts are unchanged', async () => {
   await render(docsReport(2));
-  assert.equal(await page.locator('#story .tag-lime').textContent(), 'DOKUMENTASI');
-  const tag = await boxOf('.tag-lime');
-  assert.ok(tag.left >= 0 && tag.right <= 1040, `sticker inside x 0..1040: ${JSON.stringify(tag)}`);
+  assert.equal(await page.locator('#story .tag-lime').count(), 0, 'no lime REPORT tag');
+  const word = await page.locator('#story .hero-title').evaluate((e) => [...e.querySelector('g:not(.title-line)').querySelectorAll('text')].map((t) => t.textContent));
+  assert.ok(word.length > 3 && word.every((t) => t === 'Dokumentasi'), `the script word (glow, extrusion, face) is Dokumentasi: ${word.length} layers`);
+  assert.equal(await page.locator('#story .hero-title g:not(.title-line) text:last-child').getAttribute('fill'), 'url(#lr-word-lime)', 'a lime face, not the Frame\'s plain white Live');
+  assert.equal(await page.locator('#story .hero-title').evaluate((e) => e.textContent.includes('Live')), false, 'no Live');
+  const intro = await page.evaluate(() => ({ live: document.querySelector('#story .intro-live').textContent, tags: document.querySelectorAll('#story .intro-tag').length, all: document.querySelector('#story .intro').textContent }));
+  assert.equal(intro.tags, 0, 'the entrance has no REPORT tag');
+  assert.match(intro.live, /Dokumentasi/);
+  assert.doesNotMatch(intro.all, /Live|REPORT/, 'the entrance lettering is not Live REPORT');
+  const hero = await boxOf('.hero-title');
+  assert.ok(hero.left >= 0 && hero.right <= 1080, `header inside the canvas: ${JSON.stringify(hero)}`);
   assert.equal(await page.locator('#story .bg img').count(), 0, 'no full-bleed photo');
   await render(frameReport());
   assert.equal(await page.locator('#story .tag-lime').textContent(), 'REPORT');
+  assert.equal(await page.locator('#story .hero-title').evaluate((e) => e.textContent.includes('Live')), true, 'the Frame keeps its Live');
+  assert.match(await page.locator('#story .intro').textContent(), /Live.*REPORT|REPORT/s, 'the Frame keeps its Live REPORT entrance');
   assert.equal(await page.locator('#story .doc-photos').count(), 0);
   assert.equal(await page.evaluate(() => document.getElementById('story').dataset.docs), undefined, 'frame does not carry data-docs');
   await render(docsReport(1));
@@ -586,7 +596,7 @@ test('docs layout: no photo shows three placeholder frames', async () => {
   assert.equal((await docFrameBoxes()).length, 3, 'more than 3 are cut to 3 here too');
 });
 
-test('docs layout: frames stay clear of the chips, the sticker and the caption strip with worst-case content', async () => {
+test('docs layout: frames stay clear of the chips, the header and the caption strip with worst-case content', async () => {
   for (const n of [1, 2, 3]) {
     await render({ ...docsReport(n), title: LONG_TITLE, caption: LONG_CAPTION, location: worst('frame').location, time: worst('frame').time, dayNo: 12 });
     const frames = await docFrameBoxes();
@@ -602,11 +612,36 @@ test('docs layout: frames stay clear of the chips, the sticker and the caption s
     }
     assert.ok(!overlaps(cap, infos), `caption strip and chips: ${JSON.stringify([cap, infos])}`);
     assert.ok(cap.bottom <= bar.top && cap.left >= 0 && cap.right <= 1080);
-    // the lime sticker sits in the header, above the photos
-    const tag = await boxOf('.tag-lime');
-    assert.ok(tag.bottom <= Math.min(...frames.map((f) => polyBox(f.corners).top)) + 1, `sticker above the frames: ${tag.bottom}`);
-    assert.ok(!overlaps(tag, infos));
+    // the header sits above the photos
+    const head = await boxOf('.hero-title');
+    assert.ok(head.bottom <= Math.min(...frames.map((f) => polyBox(f.corners).top)) + 1, `header above the frames: ${head.bottom}`);
+    assert.ok(!overlaps(head, infos));
   }
+});
+
+test('docs layout: the pieces under the photos are drawn at 70% (the Instagram bar is not), and Live Report is unchanged', async () => {
+  const sel = { brand: '.brand', infos: '.infos', chip: '.info', tile: '.datetile', logos: '.logos', bar: '.bar' };
+  const measure = async () => { const o = {}; for (const [k, q] of Object.entries(sel)) o[k] = await boxOf(q); return o; };
+  await render(frameReport());
+  const live = await measure();
+  await render(docsReport(2));
+  const docs = await measure();
+  for (const k of ['brand', 'chip', 'tile', 'logos']) {
+    const rw = (docs[k].right - docs[k].left) / (live[k].right - live[k].left);
+    const rh = (docs[k].bottom - docs[k].top) / (live[k].bottom - live[k].top);
+    assert.ok(Math.abs(rw - 0.7) < 0.02 && Math.abs(rh - 0.7) < 0.02, `${k} is 70%: ${rw.toFixed(3)} x ${rh.toFixed(3)}`);
+  }
+  assert.deepEqual(docs.bar, live.bar, 'the Instagram bar keeps its size and place');
+  // everything under the photos stays above the bar, clear of the caption strip, and the photos got the room
+  const cap = await boxOf('.doc-caption');
+  const frames = await docFrameBoxes();
+  for (const k of ['brand', 'infos', 'logos']) assert.ok(docs[k].bottom <= docs.bar.top + 1, `${k} above the bar: ${docs[k].bottom}`);
+  assert.ok(docs.infos.top > cap.bottom, `chips under the caption strip: ${docs.infos.top} vs ${cap.bottom}`);
+  assert.ok(docs.brand.top >= docs.infos.bottom - 4, 'the pile starts under the chips');
+  assert.ok(docs.tile.bottom > docs.bar.top && docs.tile.top > docs.logos.bottom - 10, 'the date tile still rises out of the bar, under the logo pill');
+  assert.ok(Math.max(...frames.map((f) => polyBox(f.corners).bottom)) > 1250, 'the photos reach well below where they used to end (y 1150)');
+  await render(frameReport());
+  assert.deepEqual(await measure(), live, 'switching back leaves Live Report as it was');
 });
 
 test('docs layout: the caption strip is absent when empty and clamps to 2 lines when long', async () => {
@@ -755,7 +790,7 @@ async function logoInk(p, buf) {
   }, { b64: buf.toString('base64') });
 }
 
-/** Pixel inside each .logo chip but outside its artwork (chip padding, left of the image) in an exported PNG. */
+/** Pixel inside each .logo chip but outside its artwork (chip padding, left of the image; 10% of the chip's width in, so it works at any scale) in an exported PNG. */
 async function logoChipFill(p, buf) {
   return p.evaluate(async ({ b64 }) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
@@ -768,7 +803,7 @@ async function logoChipFill(p, buf) {
     const k = 1080 / story.width;
     return [...document.querySelectorAll('#story .logo')].map((e) => {
       const b = e.getBoundingClientRect();
-      const px = g.getImageData(Math.round((b.left - story.left) * k + 8), Math.round(((b.top + b.bottom) / 2 - story.top) * k), 1, 1).data;
+      const px = g.getImageData(Math.round((b.left - story.left) * k + b.width * k * 0.1), Math.round(((b.top + b.bottom) / 2 - story.top) * k), 1, 1).data;
       return [px[0], px[1], px[2]];
     });
   }, { b64: buf.toString('base64') });
@@ -2501,7 +2536,7 @@ test('docs export: standard and High sizes, each photo drawn in its own frame', 
   });
 });
 
-test('docs export: the sticker, bar, date tile and logo pill are in the PNG next to the photos', async () => {
+test('docs export: the Dokumentasi lettering, sticker pile, bar, date tile and logo pill are in the PNG next to the photos', async () => {
   const files = await solidFiles(3);
   await withEditor({}, async (p) => {
     await openDocs(p, files);
@@ -2510,27 +2545,26 @@ test('docs export: the sticker, bar, date tile and logo pill are in the PNG next
       const story = document.getElementById('story').getBoundingClientRect();
       const k = 1080 / story.width;
       const r = (q) => { const b = document.querySelector('#story ' + q).getBoundingClientRect(); return [(b.left - story.left) * k, (b.top - story.top) * k, b.width * k, b.height * k]; };
-      return { brand: r('.brand'), tag: r('.tag-lime'), tile: r('.datetile img.dt-3d'), logos: r('.logos'), tagText: document.querySelector('#story .tag-lime').textContent };
+      return { brand: r('.brand'), head: r('.hero-title'), tile: r('.datetile img.dt-3d'), logos: r('.logos') };
     });
-    assert.equal(where.tagText, 'DOKUMENTASI');
     const { buf } = await exportViaButton(p, 40000);
     assert.deepEqual(pngSize(buf), { width: 1080, height: 1920 });
     const sb = where.brand[2] / 740;
-    const tagRect = [Math.round(where.tag[0] + 30), Math.round(where.tag[1] + 8), Math.round(where.tag[2] - 60), Math.round(where.tag[3] - 20)];
-    const [bar, brand, tag, tile] = await pngRects(buf, [
+    const wordRect = [Math.round(where.head[0] + 40), Math.round(where.head[1] + 10), 440, 110];   // the script word, rotated, over jade
+    const [bar, brand, word, tile] = await pngRects(buf, [
       [20, 1800, 60, 100],
       [Math.round(where.brand[0] + 26 * sb), Math.round(where.brand[1] + 50 * sb), Math.round(32 * sb), Math.round(66 * sb)],
-      tagRect,
+      wordRect,
       [Math.round(where.tile[0]), Math.round(where.tile[1]), Math.round(where.tile[2]), Math.round(where.tile[3])],
     ]);
     assert.ok(bar.data.filter((_, i) => i % 4 === 3).every((a) => a === 255), 'the bar is opaque');
     assert.ok(medianRgb(bar).every((v) => v > 200), `the bar is pale: ${medianRgb(bar)}`);
     const lime = (r) => { let n = 0; for (let i = 0; i < r.data.length; i += 4) if (r.data[i] > 150 && r.data[i + 1] > 220 && r.data[i + 2] < 140) n++; return n; };
     assert.ok(lime(brand) > 0.5 * brand.w * brand.h, `the KKN sticker is lime: ${lime(brand)}`);
-    assert.ok(lime(tag) > 0.08 * tag.w * tag.h, `the DOKUMENTASI tag is lime, not a photo: ${lime(tag)}`);
+    assert.ok(lime(word) > 0.03 * word.w * word.h, `the lime Dokumentasi lettering is in the PNG (gradient fills survive the export): ${lime(word)} px`);
     for (const [, c] of SOLIDS) {
-      const m = medianRgb(tag);
-      assert.ok(!near(m, c), `no photo colour under the tag: ${m}`);
+      const m = medianRgb(word);
+      assert.ok(!near(m, c), `no photo colour under the lettering: ${m}`);
     }
     let cream = 0;
     for (let k = 0; k < tile.data.length; k += 4) {
