@@ -268,19 +268,8 @@ function buildDocPhotos(urls, caption) {
   return group;
 }
 
-/** The lime sticker's text in the Documentation layout, and what it takes to keep it on the canvas. */
-const DOCS_TAG = 'DOKUMENTASI';
-const TAG_FONT = 58;          // px, matches css .tag-lime
-const TAG_X_MAX = 1040;       // story px: the sticker's right edge stays inside this
-const TAG_CHROME = 70;        // left 350 is the sticker's offset in the header; padding and border add to its width
-
-/** Font size for a lime sticker saying `text`: the CSS size, shrunk only if it would pass TAG_X_MAX at the header's scale. */
-function tagFontSize(text) {
-  const k = 0.75;   // the header scale (css --k)
-  const advance = 0.9;   // rough advance of Unbounded 900 capitals in em (as in js/hero.js)
-  const right = (350 + TAG_CHROME + [...text].length * advance * TAG_FONT) * k;
-  return right <= TAG_X_MAX ? TAG_FONT : Math.floor(TAG_FONT * (TAG_X_MAX / right));
-}
+/** The Documentation layout's header word, in place of "Live" (and it has no lime REPORT tag: it is not a live report). */
+const DOCS_WORD = { word: 'Dokumentasi', size: 120 };
 
 /** Hero (script word, chrome title, lime tag), glass shapes, info stickers, KKN brand stickers, Instagram bar, date tile, logos. */
 function renderFrame(root, report, docs = false) {
@@ -290,16 +279,14 @@ function renderFrame(root, report, docs = false) {
   const veil = el('div', 'intro-veil');   // covers the photo or clip while the entrance's pile gathers
   veil.dataset.enter = 'introVeil';
   root.appendChild(veil);
-  const title = buildHeroTitle(clean(report.title));
+  const title = buildHeroTitle(clean(report.title), docs ? DOCS_WORD : undefined);
   root.appendChild(buildDecor(Number(title.getAttribute('height'))));
   if (docs) root.appendChild(buildDocPhotos(report.photoUrls || [], clean(report.caption)));   // under the hero and every sticker
 
   const hero = el('div', 'hero');
   hero.dataset.enter = 'top';
   hero.appendChild(title);
-  const tag = el('div', 'tag-lime', docs ? DOCS_TAG : 'REPORT');
-  if (docs && tagFontSize(DOCS_TAG) < TAG_FONT) tag.style.fontSize = `${tagFontSize(DOCS_TAG)}px`;
-  hero.appendChild(tag);
+  if (!docs) hero.appendChild(el('div', 'tag-lime', 'REPORT'));
   root.appendChild(hero);
 
   const infos = buildInfoStickers(report);
@@ -313,7 +300,7 @@ function renderFrame(root, report, docs = false) {
   const logos = buildLogos();
   logos.dataset.float = 'logos';
   root.appendChild(logos);
-  root.appendChild(buildIntro());   // the entrance's big lettering, on top of everything; hidden once it has played
+  root.appendChild(buildIntro(docs));   // the entrance's big lettering, on top of everything; hidden once it has played
 }
 
 /**

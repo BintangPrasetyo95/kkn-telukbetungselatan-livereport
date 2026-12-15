@@ -5,6 +5,7 @@
 // Built from constants only; it takes no user input. The PNG export never contains it (the export copy drops .intro).
 
 import { buildShapeField } from './decor.js';
+import { scriptWord, limeGradient } from './hero.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -18,30 +19,37 @@ function svg(tag, attrs = {}, text) {
 /** Where the lockup sits: its centre, and how much bigger than the header's it is. */
 export const INTRO = Object.freeze({ cx: 540, cy: 930, scale: 1.55 });
 
+/** The Documentation layout's lockup: one script word, centred (it has no lime tag), at a scale that keeps it inside the canvas. */
+const DOCS_WORD = Object.freeze({ text: 'Dokumentasi', width: 840, scale: 1.1 });
+
 /** The script word: the header's three layers (glow, shadow, white) in a box just around it. */
-function liveWord() {
+function liveWord(docs = false) {
   const box = document.createElement('div');
   box.className = 'intro-live';
   box.dataset.enter = 'introLive';
-  // the header's word is 150 px at (64,185); this view shows x 30..370, y 40..240 of that drawing
-  const root = svg('svg', { width: 340, height: 200, viewBox: '30 40 340 200', 'aria-hidden': 'true', focusable: 'false' });
+  const word = docs ? DOCS_WORD.text : 'Live';
+  const w = docs ? DOCS_WORD.width : 340;
+  if (docs) box.style.cssText = `left:${INTRO.cx - w / 2}px;width:${w}px;transform:scale(${DOCS_WORD.scale})`;
+  // the header's word is 150 px at (64,185); this view shows x 30..(30+w), y 40..240 of that drawing
+  const root = svg('svg', { width: w, height: 200, viewBox: `30 40 ${w} 200`, 'aria-hidden': 'true', focusable: 'false' });
   root.style.overflow = 'visible';
   const glow = svg('filter', { id: 'lr-glow-intro', x: '-20%', y: '-30%', width: '140%', height: '160%' });
   glow.appendChild(svg('feGaussianBlur', { stdDeviation: 16 }));
   const defs = svg('defs');
   defs.appendChild(glow);
   root.appendChild(defs);
-  const script = svg('g', { transform: 'rotate(-7 70 185)', 'font-family': 'Kaushan Script, cursive', 'font-size': 150 });
-  script.appendChild(svg('text', { x: 64, y: 185, fill: '#5FF0C4', filter: 'url(#lr-glow-intro)', opacity: 0.85 }, 'Live'));
-  script.appendChild(svg('text', { x: 69, y: 191, fill: '#0B3D33', 'fill-opacity': 0.45 }, 'Live'));
-  script.appendChild(svg('text', { x: 64, y: 185, fill: '#FFFFFF', stroke: '#FFFFFF', 'stroke-width': 1.2 }, 'Live'));
+  defs.appendChild(limeGradient('lr-word-lime-intro'));
+  const script = scriptWord(word, 150, { mode: docs ? 'docs' : 'live', glow: 'lr-glow-intro', lime: 'lr-word-lime-intro' });
   root.appendChild(script);
   box.appendChild(root);
   return box;
 }
 
-/** @returns {HTMLElement} the .intro layer: two pieces, hidden by CSS unless the entrance is playing */
-export function buildIntro() {
+/**
+ * @param {boolean} [docs] the Documentation layout: "Dokumentasi" alone, no lime tag
+ * @returns {HTMLElement} the .intro layer: the shape field and the lettering (two pieces, one in the Documentation layout), hidden by CSS unless the entrance is playing
+ */
+export function buildIntro(docs = false) {
   const wrap = document.createElement('div');
   wrap.className = 'intro';
   wrap.setAttribute('aria-hidden', 'true');
@@ -53,7 +61,8 @@ export function buildIntro() {
     box.appendChild(svgEl);
     wrap.append(box);
   }
-  wrap.append(liveWord());
+  wrap.append(liveWord(docs));
+  if (docs) return wrap;
   const tag = document.createElement('div');
   tag.className = 'intro-tag';
   tag.dataset.enter = 'introReport';

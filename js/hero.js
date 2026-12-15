@@ -93,25 +93,55 @@ function defs() {
   }
   const glow = svg('filter', { id: 'lr-glow', x: '-20%', y: '-30%', width: '140%', height: '160%' });
   glow.appendChild(svg('feGaussianBlur', { stdDeviation: 16 }));
-  d.append(chrome, glow);
+  d.append(chrome, glow, limeGradient('lr-word-lime'));
   return d;
+}
+
+/** The lime gradient the Documentation layout's script word is filled with (the same lime as the REPORT sticker). */
+export function limeGradient(id) {
+  const g = svg('linearGradient', { id, x1: 0, y1: 0, x2: 0, y2: 1 });
+  for (const [o, c] of [[0, '#F8FFC8'], [0.45, '#DDFF6B'], [1, '#9FDC3A']]) g.appendChild(svg('stop', { offset: o, 'stop-color': c }));
+  return g;
+}
+
+/**
+ * The script word as a group in the header's drawing space (rotated -7 degrees about (70,185)).
+ * "live" is the Frame's plain white word. "docs" is the Documentation layout's own: lime face, a white die-cut edge
+ * and a stacked jade extrusion (the title's depth), so it reads as a sticker headline, not as the Live script.
+ * @param {string} word a constant, never user text
+ * @param {number} size font size in px
+ * @param {{mode?: 'live'|'docs', glow: string, lime?: string}} ids defs ids: the blur filter, and for "docs" the lime gradient
+ */
+export function scriptWord(word, size, { mode = 'live', glow, lime }) {
+  const g = svg('g', { transform: 'rotate(-7 70 185)', 'font-family': 'Kaushan Script, cursive', 'font-size': size });
+  if (mode === 'live') {
+    g.appendChild(svg('text', { x: 64, y: 185, fill: '#5FF0C4', filter: `url(#${glow})`, opacity: 0.85 }, word));
+    g.appendChild(svg('text', { x: 69, y: 191, fill: '#0B3D33', 'fill-opacity': 0.45 }, word));
+    g.appendChild(svg('text', { x: 64, y: 185, fill: '#FFFFFF', stroke: '#FFFFFF', 'stroke-width': 1.2 }, word));
+    return g;
+  }
+  g.appendChild(svg('text', { x: 64, y: 185, fill: '#CFFF5A', filter: `url(#${glow})`, opacity: 0.7 }, word));
+  const depth = size * 0.075;
+  for (let t = 9; t >= 1; t--) {
+    const o = (depth * t) / 9;
+    g.appendChild(svg('text', { x: 64 + o * 0.9, y: 185 + o, fill: t > 4 ? '#0B4F41' : '#13705C', stroke: t > 4 ? '#0B4F41' : '#13705C', 'stroke-width': 7, 'stroke-linejoin': 'round' }, word));
+  }
+  g.appendChild(svg('text', { x: 64, y: 185, fill: `url(#${lime})`, stroke: '#FFFFFF', 'stroke-width': 7, 'stroke-linejoin': 'round', 'paint-order': 'stroke' }, word));
+  return g;
 }
 
 /**
  * @param {string} title user text
+ * @param {{word?: string, size?: number}} [script] the script word above the title (a constant, never user text) and its font size
  * @returns {SVGSVGElement} 1080 wide, as tall as its lines; class "hero-title"
  */
-export function buildHeroTitle(title) {
+export function buildHeroTitle(title, { word = 'Live', size: wordSize = 150 } = {}) {
   const lines = wrapTitle(title);
   const root = /** @type {SVGSVGElement} */ (svg('svg', { class: 'hero-title', width: 1080, 'aria-hidden': 'true', focusable: 'false' }));
   root.appendChild(defs());
 
   // script word, constant
-  const script = svg('g', { transform: 'rotate(-7 70 185)', 'font-family': 'Kaushan Script, cursive', 'font-size': 150 });
-  script.appendChild(svg('text', { x: 64, y: 185, fill: '#5FF0C4', filter: 'url(#lr-glow)', opacity: 0.85 }, 'Live'));
-  script.appendChild(svg('text', { x: 69, y: 191, fill: '#0B3D33', 'fill-opacity': 0.45 }, 'Live'));
-  script.appendChild(svg('text', { x: 64, y: 185, fill: '#FFFFFF', stroke: '#FFFFFF', 'stroke-width': 1.2 }, 'Live'));
-  root.appendChild(script);
+  root.appendChild(scriptWord(word, wordSize, { mode: word === 'Live' ? 'live' : 'docs', glow: 'lr-glow', lime: 'lr-word-lime' }));
 
   let y = HERO.top;
   lines.forEach((line, i) => {
