@@ -13,10 +13,10 @@ export const DOCS_MAX = 3;
 /** @typedef {{x: number, y: number, w: number, h: number}} Box */
 
 /** The rectangle the photo frames share (below the title block, above the caption strip). @type {Box} */
-export const DOCS_AREA = { x: 60, y: 350, w: 960, h: 800 };
+export const DOCS_AREA = { x: 60, y: 350, w: 960, h: 966 };
 
 /** The strip under the photos that holds the caption. @type {Box} */
-export const DOCS_CAPTION = { x: 60, y: 1164, w: 960, h: 80 };
+export const DOCS_CAPTION = { x: 60, y: 1340, w: 960, h: 80 };
 
 /**
  * @typedef {object} DocFrame
@@ -41,7 +41,7 @@ const swing = (w, rot) => (w / 2) * Math.sin(rad(rot));
 
 const MIN_GAP = 24;      // the least clear space between two frames as drawn, tilt included
 const SLACK = 4;         // a little more than that, so rounding never closes the gap
-const TOP_H = 360;       // height of the wide top frame in the 3-photo layout
+const TOP_H = 430;       // height of the wide top frame in the 3-photo layout
 
 // Room kept inside DOCS_AREA so no tilted frame leaves it (worst case: the largest tilt on the biggest frame).
 const maxRot = Math.max(...ROT.map(Math.abs));

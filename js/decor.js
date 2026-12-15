@@ -443,7 +443,7 @@ export function buildDecor(heroBottom = 520, { seed = DEFAULT_SEED } = {}) {
     // bottom left: a diagonal bar (full size: only the top block is scaled), and a pearl hidden under the Instagram
     // bar's lower edge. Both stay put; the video export draws them together with the bar.
     node('g', { class: 'low-static', 'data-enter': 'lowdeco' }, [
-      bar('0,1430 70,1458 262,1730 150,1730 0,1560', '70,1458 262,1730 262,1764 70,1492', '0,1430 70,1458 262,1730'),
+      bar('0,1430 70,1458 304,1790 203,1790 0,1560', '70,1458 304,1790 304,1824 70,1492', '0,1430 70,1458 304,1790'),   // runs under the Instagram bar (top 1776)
       pearl(1000, 1850, 66),
     ]),
     // bottom right, partly behind the date tile: a ring

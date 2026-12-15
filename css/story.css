@@ -431,7 +431,7 @@
 
 /* KKN Teluk Betung Selatan 2027: a pile of die-cut stickers (js/brand.js), with the report's details as
    sticker chips above it. Left side only; the date tile and the logos own the right. No glass here. */
-#story .brand { position: absolute; left: 36px; top: 1390px; overflow: visible; }  /* y 1390..1686, a gap above the bar at 1730 */
+#story .brand { position: absolute; left: 36px; top: 1390px; overflow: visible; }  /* y 1390..1686, a gap above the bar at 1776 */
 #story .infos {
   position: absolute;
   left: 44px;
@@ -475,35 +475,35 @@
 #story .bar {
   position: absolute;
   left: 0;
-  top: 1730px;
+  top: 1776px;
   width: 1080px;
-  height: 190px;
+  height: 144px;
   display: flex;
   align-items: center;
-  gap: 24px;
-  padding: 0 0 0 60px;
+  gap: 20px;
+  padding: 0 0 0 56px;
   background: linear-gradient(180deg, #E3F9F0 0%, var(--bar-bg) 100%);
   box-shadow: 0 -14px 44px rgba(var(--ink-shadow), .22), inset 0 1.5px 0 rgba(255, 255, 255, .9);
   color: var(--jade-deep);
 }
 #story .ig-mark {
   flex: none;
-  width: 104px;
-  height: 104px;
+  width: 80px;
+  height: 80px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 30px;
+  border-radius: 24px;
   background: linear-gradient(145deg, #2FD6A4 0%, #14806A 60%, #0B3D33 100%);
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, .5), 0 12px 24px rgba(var(--ink-shadow), .25);
   transform: rotate(-4deg);
 }
-#story .ig-mark .icon { width: 60px; height: 60px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+#story .ig-mark .icon { width: 46px; height: 46px; fill: none; stroke: #fff; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 #story .ig-text { display: flex; flex-direction: column; min-width: 0; width: 600px; }  /* stops short of the date tile at x 802 */
 #story .bar-handle {
   font-family: var(--display);
   font-weight: 800;
-  font-size: 40px;         /* fits the full @kkn.unilatelukbetung_2027 on one line */
+  font-size: 34px;         /* fits the full @kkn.unilatelukbetung_2027 on one line */
   line-height: 1.1;
   letter-spacing: -.01em;
   white-space: nowrap;
@@ -641,6 +641,16 @@
   object-fit: contain;
 }
 #story .logo[hidden], #story[data-layout="frame"] .logos[hidden] { display: none; }
+
+/* ---------- documentation layout: the pieces under the photos are drawn at 70% so the photos get the room ----------
+   The sticker pile, the info chips, the date tile and the logo pill are each scaled by .7 (CSS transform: the elements
+   keep their own float and entrance, which use the individual translate/rotate/scale properties and stack on top) from
+   the corner they are anchored by. The Instagram bar keeps its size. Visual boxes: chips end at y 1511, the pile is
+   y 1523..1730, the logo pill ends above the date tile (y 1655..1830). */
+#story[data-docs="true"] .brand { top: 1434px; transform: scale(.7); transform-origin: 0 100%; }
+#story[data-docs="true"] .infos { bottom: 409px; width: 1060px; transform: scale(.7); transform-origin: 0 100%; }   /* 1060 x .7 = the 742 px it had */
+#story[data-docs="true"] .datetile { top: 1580px; transform: scale(.7); transform-origin: 100% 100%; }   /* its bottom stays at y 1830, in the bar */
+#story[data-docs="true"] .logos { top: 1508px; transform: scale(.7); transform-origin: 100% 0; }
 
 /* ---------- documentation layout (js/docs.js, buildDocPhotos in js/render.js) ----------
    The Frame's design with the full-bleed photo replaced by 1 to 3 tilted glass frames and a caption strip.
