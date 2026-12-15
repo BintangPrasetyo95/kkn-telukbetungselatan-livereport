@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SAFE, formatDateID, defaultReport, infoChips, cleanStats } from '../js/model.js';
+import { SAFE, defaultReport, toISODate, dateParts, igHandle } from '../js/model.js';
 
 const now = new Date(2026, 11, 13);
 
@@ -8,55 +8,24 @@ test('SAFE constants', () => {
   assert.deepEqual(SAFE, { width: 1080, height: 1920, top: 250, bottom: 340, side: 60 });
 });
 
-test('formatDateID uses Indonesian month names', () => {
-  assert.equal(formatDateID(new Date(2026, 11, 13)), '13 Desember 2026');
-  assert.equal(formatDateID(new Date(2027, 0, 5)), '5 Januari 2027');
-});
-
-test('defaultReport', () => {
+test('defaultReport has the Live Report layout, today as an ISO date, and only the fields the layouts use', () => {
   const r = defaultReport(now);
   assert.equal(r.layout, 'frame');
   assert.equal(r.photoUrl, null);
-  assert.equal(r.dateText, formatDateID(now));
   assert.equal(r.dayNo, null);
-  assert.equal(r.program, 'Program Kerja');
-  assert.ok(Array.isArray(r.stats));
+  assert.equal(r.date, toISODate(now));
+  assert.equal(r.date, '2026-12-13');
+  for (const gone of ['program', 'dateText', 'stats']) assert.equal(gone in r, false, `${gone} belongs to a layout that was removed`);
 });
 
-test('infoChips returns non-empty fields in order pin, clock, day', () => {
-  const r = { ...defaultReport(now), location: 'Kel. Kangkung', time: '09.30', dayNo: 12 };
-  assert.deepEqual(infoChips(r), [
-    { icon: 'pin', text: 'Kel. Kangkung' },
-    { icon: 'clock', text: '09.30' },
-    { icon: 'day', text: 'Hari ke-12' },
-  ]);
+test('dateParts reads a real date and refuses an impossible one', () => {
+  assert.equal(dateParts('2026-12-13').weekdayLong, 'MINGGU');
+  assert.equal(dateParts('2026-02-31'), null);
+  assert.equal(dateParts(''), null);
 });
 
-test('infoChips omits blank fields and never leaks undefined/null', () => {
-  const r = { ...defaultReport(now), location: '  ', time: '', dayNo: null };
-  const chips = infoChips(r);
-  assert.deepEqual(chips, []);
-  for (const c of chips) assert.doesNotMatch(c.text, /undefined|null/);
-});
-
-test('cleanStats drops blank values, trims, caps at 4', () => {
-  const rows = [
-    { label: ' A ', value: ' 1 ' },
-    { label: 'B', value: '   ' },
-    { label: 'C', value: '3' },
-    { label: 'D', value: '4' },
-    { label: 'E', value: '5' },
-    { label: 'F', value: '6' },
-    { label: 'G', value: '7' },
-  ];
-  const out = cleanStats(rows);
-  assert.equal(out.length, 4);
-  assert.deepEqual(out[0], { label: 'A', value: '1' });
-  assert.deepEqual(out.map((s) => s.value), ['1', '3', '4', '5']);
-});
-
-test('cleanStats caps 6 valid rows at 4 and handles empty', () => {
-  const six = Array.from({ length: 6 }, (_, i) => ({ label: 'L' + i, value: String(i + 1) }));
-  assert.equal(cleanStats(six).length, 4);
-  assert.deepEqual(cleanStats([]), []);
+test('igHandle keeps one @ and drops a pasted profile URL', () => {
+  assert.equal(igHandle(' https://www.instagram.com/kkn.tbs/ '), '@kkn.tbs');
+  assert.equal(igHandle('@@a b'), '@ab');
+  assert.equal(igHandle('   '), '');
 });

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DOCS_MAX, DOCS_AREA, DOCS_CAPTION, docFrames } from '../js/docs.js';
+import { DOCS_MAX, DOCS_AREA, DOCS_AREA_FULL, DOCS_CAPTION, docFrames } from '../js/docs.js';
 
 const area = (f) => f.w * f.h;
 
@@ -122,5 +122,24 @@ test('the caption strip starts at least 12 px below every tilted frame', () => {
   for (const n of [1, 2, 3]) for (const f of docFrames(n)) {
     const lowest = Math.max(...corners(f).map(([, y]) => y));
     assert.ok(DOCS_CAPTION.y - lowest >= 12, `n=${n}: lowest corner ${lowest}`);
+  }
+});
+
+test('with no caption the frames take the strip\'s room: lower than with one, still inside their area, still 24 px apart', () => {
+  assert.equal(DOCS_AREA_FULL.y, DOCS_AREA.y);
+  const end = DOCS_AREA_FULL.y + DOCS_AREA_FULL.h;
+  assert.ok(end <= DOCS_CAPTION.y + DOCS_CAPTION.h && end >= DOCS_CAPTION.y + DOCS_CAPTION.h - 12, `the full area ends where the strip would end (${end})`);
+  for (const n of [1, 2, 3]) {
+    const withCap = docFrames(n, true), without = docFrames(n, false);
+    assert.deepEqual(docFrames(n), withCap, 'a caption is the default');
+    const bottomOf = (fs) => Math.max(...fs.flatMap((f) => corners(f).map(([, y]) => y)));
+    assert.ok(bottomOf(without) > bottomOf(withCap) + 80, `n=${n}: frames reach ${bottomOf(without).toFixed(0)} without a caption, ${bottomOf(withCap).toFixed(0)} with one`);
+    for (const f of without) for (const [x, y] of corners(f)) {
+      assert.ok(x >= DOCS_AREA_FULL.x && x <= DOCS_AREA_FULL.x + DOCS_AREA_FULL.w, `n=${n}: corner x ${x}`);
+      assert.ok(y >= DOCS_AREA_FULL.y && y <= DOCS_AREA_FULL.y + DOCS_AREA_FULL.h, `n=${n}: corner y ${y}`);
+    }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) assert.ok(distance(without[i], without[j]) >= 24, `n=${n}: frames ${i} and ${j}`);
+    // the same arrangement, taller: a lower frame never starts above where it did
+    assert.equal(without.length, n);
   }
 });

@@ -1,6 +1,6 @@
 # KKN Live Report
 
-A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. The default **Live Report** layout is a full-bleed photo with a holographic poster look: a chrome title, a big REPORT sticker, KKN Teluk Betung Selatan 2027 stickers, the Instagram account on a bottom bar, a frosted date tile and two logo chips (fill in the Date and Instagram fields); **Dokumentasi** puts one to three photos in tilted glass frames inside the same design; the Photo, Announcement and Stats layouts are still in the layout menu. Nothing is uploaded: the photo stays in the browser.
+A static page for making KKN Instagram Story "live report" images (1080x1920 PNG) in a jade glassmorphism style. Fill in a few fields, add a photo, tap **Download PNG**. The default **Live Report** layout is a full-bleed photo with a holographic poster look: a chrome title, a big REPORT sticker, KKN Teluk Betung Selatan 2027 stickers, the Instagram account on a bottom bar, a frosted date tile and two logo chips (fill in the Date and Instagram fields); **Dokumentasi** puts one to three photos in tilted glass frames inside the same design. Nothing is uploaded: the photo stays in the browser.
 
 ## Run it
 
@@ -59,20 +59,20 @@ npm test
 | File | Role |
 |---|---|
 | `index.html`, `css/app.css`, `js/app.js` | Editor page: form, scaled preview, export |
-| `css/story.css` | The 1080x1920 canvas, glass, layouts |
+| `css/story.css` | The 1080x1920 canvas, the Live Report design and the Dokumentasi variant |
 | `js/render.js` | `renderStory(root, report)`: builds the story DOM with `textContent` only |
 | `js/decor.js` | `buildDecor()`: static SVG decoration for the Live Report layout |
 | `js/hero.js` | `buildHeroTitle()` and `wrapTitle()`: the Frame layout's chrome title |
 | `js/brand.js` | `buildBrand()`: the KKN / 2027 / place sticker pile |
 | `js/docs.js` | `docFrames(count)`: where the Dokumentasi layout's 1 to 3 photo frames sit and how they tilt (pure numbers) |
-| `js/model.js` | Pure data logic: `defaultReport`, `infoChips`, `cleanStats`, `SAFE` |
+| `js/model.js` | Pure data logic: `defaultReport`, `dateParts`, `igHandle`, `SAFE` |
 
-All text stays inside Instagram's safe zone: y between 250 and 1580, x between 60 and 1020.
+Text stays on the canvas (x 30 to 1050); the design follows the poster reference, with the header at the top and the Instagram bar at the bottom.
 
 ## Add a new layout
 
 1. **`js/model.js`**: add the name to the `Layout` typedef.
-2. **`js/render.js`**: add it to the `LAYOUTS` allow-list at the top of the file (it currently holds `frame`, `photo`, `announcement`, `stats` and `docs`; unknown names fall back to `frame`; `docs` is rendered through `renderFrame` with `data-layout="frame"` and `data-docs="true"`, which is the way to add a variant of Frame). If the layout needs different content, add a branch next to the `if (layout === 'stats')` block. `renderStory` sets `data-layout` on `#story`.
-3. **`css/story.css`**: add a block scoped by `#story[data-layout="your-name"]`, for example overriding `.glass`, `.title` and `.stage` alignment. Keep everything inside the safe zone (the `.stage` box already is).
+2. **`js/render.js`**: add it to the `LAYOUTS` allow-list at the top of the file (it currently holds `frame` and `docs`; unknown names fall back to `frame`; `docs` is rendered through `renderFrame` with `data-layout="frame"` and `data-docs="true"`, which is the way to add a variant of Live Report: its pieces come from `renderFrame`, and `buildDocPhotos` adds the photo group). `renderStory` sets `data-layout` on `#story`.
+3. **`css/story.css`**: add a block scoped by `#story[data-layout="your-name"]` (or `#story[data-docs="true"]`), like the Dokumentasi block that draws the lower pieces at 70%.
 4. **`index.html`**: add an `<option value="your-name">` to the `#layout` select.
 5. **`tests/browser.spec.mjs`**: add the name to the layout lists in the safe-zone tests.

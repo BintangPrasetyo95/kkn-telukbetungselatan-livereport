@@ -10,12 +10,6 @@ import { ENTER, ENTER_END } from '../js/enter.js';
 
 const LONG_TITLE = 'Judul sangat panjang untuk menguji batas aman '.repeat(5).slice(0, 200);
 const LONG_CAPTION = 'Keterangan yang sangat panjang sekali untuk menguji pemotongan teks. '.repeat(8).slice(0, 400);
-const FOUR_STATS = [
-  { label: 'Peserta kegiatan hari ini yang hadir', value: '1.250.000' },
-  { label: 'Warga hadir', value: '80' },
-  { label: 'Titik kegiatan', value: '3' },
-  { label: 'Sesi', value: '12' },
-];
 
 function worst(layout) {
   return {
@@ -26,7 +20,6 @@ function worst(layout) {
     location: 'Kelurahan Kota Karang, Kecamatan Teluk Betung Selatan, Bandar Lampung',
     time: '08.00 sampai 17.00 WIB',
     dayNo: 12,
-    stats: FOUR_STATS,
   };
 }
 
@@ -69,138 +62,47 @@ function textBoxes(p) {
   });
 }
 
-/** Text stays inside the Instagram safe zone. The holographic frame deliberately follows the reference
- * artwork instead (title at the top, info bar at the bottom), so only the canvas edges limit it. */
-function safeOk(layout, b) {
-  if (layout === 'frame') return b.left >= 30 && b.right <= 1050 && b.top >= -40 && b.bottom <= 1920;   // margins scale with the frame's 0.75
-  return b.left >= 60 && b.right <= 1020 && b.top >= 250 && b.bottom <= 1580;
-}
-
-for (const layout of ['photo', 'announcement', 'stats']) {
-  test(`safe zone: ${layout} with worst-case content`, async () => {
-    await render(worst(layout));
-    const boxes = await textBoxes(page);
-    assert.ok(boxes.length >= 4, 'expected several text boxes');
-    for (const b of boxes) {
-      const where = `${b.cls} "${b.text}" ${JSON.stringify(b)}`;
-      assert.ok(b.top >= 250, `top >= 250: ${where}`);
-      assert.ok(b.bottom <= 1580, `bottom <= 1580: ${where}`);
-      assert.ok(b.left >= 60, `left >= 60: ${where}`);
-      assert.ok(b.right <= 1020, `right <= 1020: ${where}`);
-    }
-    const glass = await page.evaluate(() => [...document.querySelectorAll('#story .glass')].map((e) => {
-      const r = e.getBoundingClientRect();
-      return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
-    }));
-    assert.ok(glass.length >= 1);
-    for (const g of glass) {
-      assert.ok(g.top >= 250 && g.bottom <= 1580 && g.left >= 60 && g.right <= 1020, `glass inside safe zone ${JSON.stringify(g)}`);
-    }
-  });
+/** Text stays on the canvas. The holographic design deliberately follows the reference artwork
+ * (title at the top, info bar at the bottom), so only the canvas edges limit it. */
+function safeOk(b) {
+  return b.left >= 30 && b.right <= 1050 && b.top >= -40 && b.bottom <= 1920;   // margins scale with the header's 0.75
 }
 
 test('safe zone: unbroken long words do not overflow', async () => {
-  for (const layout of ['frame', 'photo', 'announcement', 'stats']) {
+  for (const layout of ['frame', 'docs']) {
     await render({ ...worst(layout), title: 'A'.repeat(200), caption: 'b'.repeat(400), location: 'c'.repeat(100) });
     for (const b of await textBoxes(page)) {
-      assert.ok(safeOk(layout, b), `${layout} ${b.cls} ${JSON.stringify(b)}`);
+      assert.ok(safeOk(b), `${layout} ${b.cls} ${JSON.stringify(b)}`);
     }
   }
-});
-
-test('photo card is bottom-anchored at y=1580', async () => {
-  await render(worst('photo'));
-  const bottom = await page.evaluate(() => document.querySelector('#story .glass.card').getBoundingClientRect().bottom);
-  assert.equal(Math.round(bottom), 1580);
 });
 
 const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 test('no photo: bg shows the placeholder picture; with a photo the img is the photo', async () => {
-  const base = { ...defaultReport(new Date(2026, 11, 13)), layout: 'photo' };
+  const base = { ...defaultReport(new Date(2026, 11, 13)), layout: 'frame' };
   await render({ ...base, photoUrl: null });
   assert.equal(await page.locator('#story .bg img.placeholder').count(), 1);
   assert.match(await page.locator('#story .bg img').getAttribute('src'), /assets\/placeholder\.png$/);
   await page.waitForFunction(() => document.querySelector('#story .bg img')?.naturalWidth > 0);
-  assert.equal(await page.locator('#story .title').isVisible(), true);
 
   await render({ ...base, photoUrl: PIXEL });
   assert.equal(await page.locator('#story .bg img').count(), 1);
   assert.equal(await page.locator('#story .bg img.placeholder').count(), 0);
   assert.equal(await page.locator('#story .bg img').getAttribute('src'), PIXEL);
-  assert.equal(await page.locator('#story .title').isVisible(), true);
-  // layouts that never use a photo show no image at all
-  await render({ ...base, layout: 'announcement', photoUrl: null });
+  // the Dokumentasi layout has its own photos and no full-bleed picture at all
+  await render({ ...base, layout: 'docs', photoUrl: PIXEL });
   assert.equal(await page.locator('#story .bg img').count(), 0);
 });
 
-test('tag is constant; program label lives in the card and does not change the tag', async () => {
-  const base = defaultReport(new Date(2026, 11, 13));
-  assert.equal(base.program, 'Program Kerja');
-  for (const layout of ['photo', 'announcement', 'stats']) {
-    await render({ ...base, layout, program: 'Program Kerja · Posyandu' });
-    assert.equal(await page.locator('#story .tag').textContent(), 'KKN TBS 2027');
-    assert.equal(await page.locator('#story .program').textContent(), 'Program Kerja · Posyandu');
-    assert.equal(await page.locator('#story .date').textContent(), base.dateText);
-    await render({ ...base, layout, program: 'Lain' });
-    assert.equal(await page.locator('#story .tag').textContent(), 'KKN TBS 2027');
-  }
-  await render({ ...base, layout: 'photo', program: '', dateText: '' });
-  assert.equal(await page.locator('#story .program').count(), 0);
-  assert.equal(await page.locator('#story .date').count(), 0);
-  assert.equal(await page.locator('#story .eyebrow').count(), 0);
-  assert.equal(await page.locator('#story .tag').textContent(), 'KKN TBS 2027');
-});
-
-test('nothing to show: no empty glass card', async () => {
-  const empty = { ...defaultReport(new Date(2026, 11, 13)), program: '', title: '', caption: '', location: '', time: '', dayNo: null, dateText: '', stats: [] };
-  for (const layout of ['photo', 'announcement', 'stats']) {
-    await render({ ...empty, layout });
-    assert.equal(await page.locator('#story .glass').count(), 0, layout);
-    assert.equal(await page.locator('#story .pill').count(), 1, layout);
-  }
-});
-
-test('empty fields: no chips, no caption, no undefined/null', async () => {
-  await render({ ...defaultReport(new Date(2026, 11, 13)), layout: 'photo', title: 'Hanya judul', caption: '', location: '', time: '', dayNo: null });
-  assert.equal(await page.locator('#story .chips').count(), 0);
-  assert.equal(await page.locator('#story .caption').count(), 0);
-  const text = await page.evaluate(() => document.getElementById('story').innerText);
-  assert.doesNotMatch(text, /undefined|null/);
-});
-
-test('injection: title renders as literal text', async () => {
+test('injection: the title and the caption render as literal text', async () => {
   const evil = '<img src=x onerror=window.__x=1>';
-  await render({ ...defaultReport(new Date(2026, 11, 13)), layout: 'photo', title: evil });
+  await render({ ...defaultReport(new Date(2026, 11, 13)), layout: 'frame', title: evil });
+  await render({ ...defaultReport(new Date(2026, 11, 13)), layout: 'docs', title: evil, caption: evil });
   await page.waitForTimeout(100);
-  assert.equal(await page.locator('#story .title').textContent(), evil);
+  assert.equal(await page.locator('#story .doc-caption-text').textContent(), evil);
   assert.equal(await page.evaluate(() => window.__x), undefined);
   assert.equal(await page.locator('#story img[src="x"]').count(), 0);
-});
-
-test('stats edges: 0 rows -> no tiles, 6 rows -> 4 tiles', async () => {
-  const base = { ...defaultReport(new Date(2026, 11, 13)), layout: 'stats' };
-  await render({ ...base, stats: [] });
-  assert.equal(await page.locator('#story .tiles').count(), 0);
-  await render({ ...base, stats: Array.from({ length: 6 }, (_, i) => ({ label: `L${i}`, value: String(i + 1) })) });
-  assert.equal(await page.locator('#story .tile').count(), 4);
-});
-
-test('layout is recorded on the root and render clears previous content', async () => {
-  await render(worst('stats'));
-  assert.equal(await page.evaluate(() => document.getElementById('story').dataset.layout), 'stats');
-  await render(worst('photo'));
-  assert.equal(await page.evaluate(() => document.getElementById('story').dataset.layout), 'photo');
-  assert.equal(await page.locator('#story .tiles').count(), 0);
-  assert.equal(await page.locator('#story .pill').count(), 1);
-});
-
-test('top row sits at y>=250 in every layout', async () => {
-  for (const layout of ['photo', 'announcement', 'stats']) {
-    await render(worst(layout));
-    const tops = await page.evaluate(() => ['.pill', '.tag'].map((s) => document.querySelector('#story ' + s).getBoundingClientRect().top));
-    for (const t of tops) assert.ok(t >= 250, `${layout} top row at ${t}`);
-  }
 });
 
 test('screenshots of each layout (visual check, written to tests/out)', async () => {
@@ -227,12 +129,7 @@ test('screenshots of each layout (visual check, written to tests/out)', async ()
     frame: { ...sample, layout: 'frame', photoUrl },
     'frame-nophoto': { ...sample, layout: 'frame' },
     'frame-worst': { ...worst('frame'), photoUrl },
-    'frame-empty': { ...sample, layout: 'frame', title: '', caption: '', location: '', time: '', dayNo: null, dateText: '', photoUrl },
-    photo: { ...sample, layout: 'photo', photoUrl },
-    'photo-nophoto': { ...sample, layout: 'photo' },
-    'photo-worst': { ...worst('photo'), photoUrl },
-    announcement: { ...sample, layout: 'announcement' },
-    stats: { ...sample, layout: 'stats' },
+    'frame-empty': { ...sample, layout: 'frame', title: '', caption: '', location: '', time: '', dayNo: null, photoUrl },
   };
   for (const [name, r] of Object.entries(shots)) {
     await render(r);
@@ -310,7 +207,7 @@ test('frame: text stays on the canvas and nothing overlaps, with worst-case cont
   for (const photoUrl of [null, PIXEL]) {
     await render({ ...worst('frame'), photoUrl, date: '2026-12-13', instagram: 'a_very_long_account_name_here_x' });
     for (const b of await textBoxes(page)) {
-      assert.ok(safeOk('frame', b), `text on the canvas: ${b.cls} "${b.text}" ${JSON.stringify(b)}`);
+      assert.ok(safeOk(b), `text on the canvas: ${b.cls} "${b.text}" ${JSON.stringify(b)}`);
     }
     const items = {
       hero: await boxOf('.hero-title'), brand: await boxOf('.brand'), infos: await boxOf('.infos'), bar: await boxOf('.bar'),
@@ -579,7 +476,8 @@ test('docs layout: the header says Dokumentasi, not Live REPORT (no lime tag, no
   assert.equal(await page.locator('#story .doc-photos').count(), 0);
   assert.equal(await page.evaluate(() => document.getElementById('story').dataset.docs), undefined, 'frame does not carry data-docs');
   await render(docsReport(1));
-  await render({ ...frameReport(), layout: 'photo' });
+  await render({ ...frameReport(), layout: 'gone' });   // a layout that does not exist falls back to Live Report
+  assert.equal(await page.evaluate(() => document.getElementById('story').dataset.layout), 'frame');
   assert.equal(await page.evaluate(() => document.getElementById('story').dataset.docs), undefined, 'switching away clears data-docs');
   assert.equal(await page.locator('#story .doc-photos').count(), 0);
 });
@@ -642,6 +540,34 @@ test('docs layout: the pieces under the photos are drawn at 70% (the Instagram b
   assert.ok(Math.max(...frames.map((f) => polyBox(f.corners).bottom)) > 1250, 'the photos reach well below where they used to end (y 1150)');
   await render(frameReport());
   assert.deepEqual(await measure(), live, 'switching back leaves Live Report as it was');
+});
+
+test('docs layout: with no caption the photos take the strip\'s room, so nothing is left empty under them', async () => {
+  for (const n of [1, 2, 3]) {
+    await render(docsReport(n, { caption: LONG_CAPTION }));
+    const withCap = await docFrameBoxes();
+    await render(docsReport(n, { caption: '' }));
+    assert.equal(await page.locator('#story .doc-caption').count(), 0);
+    const frames = await docFrameBoxes();
+    assert.equal(frames.length, n);
+    for (let i = 0; i < n; i++) {
+      const want = docFrames(n, false)[i];
+      const got = frames[i];
+      assert.ok(Math.abs(got.x - want.x) < 1 && Math.abs(got.y - want.y) < 1 && Math.abs(got.w - want.w) < 1 && Math.abs(got.h - want.h) < 1, `frame ${i} has the caption-less box: ${JSON.stringify(got)} vs ${JSON.stringify(want)}`);
+    }
+    const bottom = Math.max(...frames.map((f) => polyBox(f.corners).bottom));
+    const capBottom = DOCS_CAPTION.y + DOCS_CAPTION.h;
+    assert.ok(bottom > capBottom - 30, `the lowest frame reaches the strip's old bottom (${bottom} vs ${capBottom})`);
+    assert.ok(bottom > Math.max(...withCap.map((f) => polyBox(f.corners).bottom)) + 80, 'lower than with a caption');
+    // and it still clears the chips and the sticker pile
+    const infos = await boxOf('.infos');
+    assert.ok(bottom < infos.top - 6, `frames end above the chips: ${bottom} vs ${infos.top}`);
+    assert.ok(bottom < (await boxOf('.brand')).top, 'and above the sticker pile');
+  }
+  // whitespace is empty too
+  await render(docsReport(2, { caption: '   ' }));
+  assert.equal(await page.locator('#story .doc-caption').count(), 0);
+  assert.ok(Math.max(...(await docFrameBoxes()).map((f) => polyBox(f.corners).bottom)) > DOCS_CAPTION.y + DOCS_CAPTION.h - 30);
 });
 
 test('docs layout: the caption strip is absent when empty and clamps to 2 lines when long', async () => {
@@ -1093,94 +1019,6 @@ test('editor: an unreadable photo is dropped with a message and the file input i
   });
 });
 
-// ---------- clamped text is never cut mid-line ----------
-
-test('clamped text never shrinks below its line clamp (worst-case content, every layout)', async () => {
-  const W = 'Wawancara Warga Mengenai Pembangunan Jembatan Gantung Wilayah ';
-  const stats = [
-    { label: 'Peserta kegiatan hari ini yang hadir', value: '25' },
-    { label: 'Warga hadir dalam pertemuan dusun', value: '80' },
-    { label: 'Titik kegiatan yang sudah dikunjungi', value: '3' },
-    { label: 'Sesi yang berlangsung sepanjang hari', value: '12' },
-  ];
-  for (const layout of ['photo', 'announcement', 'stats']) {
-    for (const statsOn of [stats, stats.slice(0, 2)]) {
-      await render({
-        ...defaultReport(new Date(2026, 11, 13)),
-        layout,
-        title: W.repeat(4).slice(0, 200),
-        caption: 'Keterangan panjang '.repeat(30).slice(0, 400),
-        location: 'Kelurahan Kota Karang, Kecamatan Teluk Betung Selatan, Bandar Lampung',
-        time: 'Pukul 08.00 WIB sampai dengan 17.00 WIB!',
-        dayNo: 123,
-        stats: statsOn,
-      });
-      const rows = await page.evaluate(() => [...document.querySelectorAll('#story .title, #story .caption, #story .tile .label')].map((el) => {
-        const cs = getComputedStyle(el);
-        return {
-          cls: el.className, sh: el.scrollHeight, ch: el.clientHeight, h: el.getBoundingClientRect().height,
-          lines: Number.parseInt(cs.webkitLineClamp, 10), lh: Number.parseFloat(cs.lineHeight),
-          text: el.textContent.slice(0, 20),
-        };
-      }));
-      assert.ok(rows.length >= 2, `${layout}: clamped elements found`);
-      const glass = await page.evaluate(() => {
-        const g = document.querySelector('#story .card, #story .strip');
-        return { sh: g.scrollHeight, ch: g.clientHeight };
-      });
-      assert.ok(glass.sh <= glass.ch + 1, `${layout}: card content is clipped by the card: ${JSON.stringify(glass)}`);
-      for (const r of rows) {
-        const where = `${layout} ${r.cls} "${r.text}" ${JSON.stringify(r)}`;
-        assert.ok(Number.isFinite(r.lines) && r.lines > 0, `has a line clamp: ${where}`);
-        if (r.sh > r.ch) {
-          assert.ok(r.ch >= r.lines * r.lh - 1, `last visible line is cut: ${where}`);
-        }
-        // the box itself must also keep every line it is allowed to show
-        assert.ok(r.h >= Math.min(r.lines, Math.floor(r.sh / r.lh + 0.01)) * r.lh - 1, `box shrunk below its visible lines: ${where}`);
-      }
-    }
-  }
-});
-
-// ---------- date text in the card eyebrow ----------
-
-test('safe zone: very long dateText and program stay inside the card and safe zone', async () => {
-  const dates = ['x'.repeat(200), 'Senin, 13 Desember 2026 pukul sekian '.repeat(6).slice(0, 200)];
-  for (const layout of ['photo', 'announcement', 'stats']) {
-    for (const dateText of dates) {
-      for (const program of ['Program Kerja', 'P'.repeat(120)]) {
-        await render({ ...worst(layout), program, dateText });
-        const glass = await page.evaluate(() => {
-          const r = document.querySelector('#story .card, #story .strip').getBoundingClientRect();
-          return { left: r.left, right: r.right };
-        });
-        for (const b of await textBoxes(page)) {
-          const where = `${layout} ${b.cls} ${JSON.stringify(b)}`;
-          assert.ok(safeOk(layout, b), where);
-        }
-        const inCard = await page.evaluate(() => [...document.querySelectorAll('#story .card *, #story .strip *')]
-          .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() !== ''))
-          .map((el) => { const r = el.getBoundingClientRect(); return { cls: el.className, left: r.left, right: r.right }; }));
-        assert.ok(inCard.length >= 3, `${layout}: card text found`);
-        for (const b of inCard) {
-          assert.ok(b.left >= glass.left && b.right <= glass.right, `inside card: ${layout} ${JSON.stringify(b)}`);
-        }
-        const eyebrow = await page.evaluate(() => {
-          const e = document.querySelector('#story .eyebrow').getBoundingClientRect();
-          const ids = ['.program', '.date'].map((s) => {
-            const r = document.querySelector('#story ' + s).getBoundingClientRect();
-            return { left: r.left, right: r.right, w: r.width };
-          });
-          return { left: e.left, right: e.right, program: ids[0], date: ids[1] };
-        });
-        assert.ok(eyebrow.program.right <= eyebrow.date.left + 0.5, `program and date do not overlap: ${JSON.stringify(eyebrow)}`);
-        assert.ok(eyebrow.date.right <= eyebrow.right + 0.5, 'date inside eyebrow row');
-        assert.ok(eyebrow.date.w > 40 && eyebrow.program.w > 40, 'both keep some width');
-      }
-    }
-  }
-});
-
 // ---------- editor page ----------
 
 const DESKTOP = { width: 1280, height: 900 };
@@ -1253,30 +1091,22 @@ test('editor: prefilled sample copy renders, and edits update live without reloa
   await withEditor({ fixedTime }, async (p) => {
     const def = defaultReport(fixedTime);
     await p.waitForSelector('#story .hero-title');
-    await p.selectOption('#layout', 'photo'); // .tag and the location chip belong to the photo layout
-    await p.waitForSelector('#story[data-layout="photo"] .tag');
-    assert.equal(await p.locator('#story .title').textContent(), def.title);
     assert.equal(await p.locator('[name=title]').inputValue(), def.title);
-    assert.equal(await p.locator('[name=dateText]').inputValue(), def.dateText);
-    assert.equal(await p.locator('[name=program]').inputValue(), def.program);
-    assert.equal(await p.locator('#story .tag').textContent(), 'KKN TBS 2027');
+    assert.equal(await p.locator('[name=date]').inputValue(), def.date);
+    assert.equal(await p.locator('#story .hero-title .title-line').count(), 2, 'the sample title is set in the header');
+    // the layouts that are gone leave no fields behind
+    for (const name of ['program', 'dateText', 'statLabel1', 'statValue1']) assert.equal(await p.locator(`[name=${name}]`).count(), 0, `${name} is gone`);
 
     await p.evaluate(() => { window.__marker = 1; });
-    await p.fill('[name=title]', 'Posyandu Balita Ceria');
-    await p.waitForFunction(() => document.querySelector('#story .title')?.textContent === 'Posyandu Balita Ceria');
-    await p.fill('[name=program]', 'Kesehatan');
-    await p.fill('[name=dateText]', '14 Desember 2026');
-    await p.fill('[name=caption]', '');
+    await p.fill('[name=title]', 'Posyandu');
+    await p.waitForFunction(() => document.querySelector('#story .hero-title .title-line text:last-child')?.textContent === 'POSYANDU');
     await p.fill('[name=location]', 'Balai Warga');
     await p.fill('[name=time]', '09.00 WIB');
     await p.fill('[name=dayNo]', '4');
-    await p.waitForFunction(() => document.querySelector('#story .program')?.textContent === 'Kesehatan');
-    assert.equal(await p.locator('#story .date').textContent(), '14 Desember 2026');
-    assert.equal(await p.locator('#story .caption').count(), 0);
-    const chips = await p.locator('#story .chip-text').allTextContents();
-    assert.deepEqual(chips, ['Balai Warga', '09.00 WIB', 'Hari ke-4']);
+    await p.waitForFunction(() => document.querySelectorAll('#story .info').length === 3);
+    assert.deepEqual(await p.locator('#story .info-text').allTextContents(), ['Balai Warga', '09.00 WIB', 'Hari ke-4']);
     await p.fill('[name=location]', '');
-    await p.waitForFunction(() => document.querySelectorAll('#story .chip').length === 2);
+    await p.waitForFunction(() => document.querySelectorAll('#story .info').length === 2);
     assert.equal(await p.evaluate(() => window.__marker), 1, 'no reload happened');
     assert.equal(await p.evaluate(() => typeof window.__render), 'function', '__render hook is kept');
   });
@@ -1285,39 +1115,27 @@ test('editor: prefilled sample copy renders, and edits update live without reloa
 test('editor: html in a field renders as literal text', async () => {
   await withEditor({}, async (p) => {
     const evil = '<img src=x onerror=window.__x=1>';
-    await p.selectOption('#layout', 'photo');
+    await p.selectOption('#layout', 'docs');
+    await p.fill('[name=caption]', evil);
+    await p.waitForFunction((t) => document.querySelector('#story .doc-caption-text')?.textContent === t, evil);
     await p.fill('[name=title]', evil);
-    await p.waitForFunction((t) => document.querySelector('#story .title')?.textContent === t, evil);
     await p.waitForTimeout(100);
     assert.equal(await p.evaluate(() => window.__x), undefined);
     assert.equal(await p.locator('#story img[src="x"]').count(), 0);
   });
 });
 
-test('editor: layout select switches story layout and shows stats inputs only for stats', async () => {
+test('editor: the layout select offers Live Report and Dokumentasi only', async () => {
   await withEditor({}, async (p) => {
     assert.equal(await p.getAttribute('#story', 'data-layout'), 'frame');
     assert.equal(await p.locator('#layout').inputValue(), 'frame');
-    assert.deepEqual(await p.locator('#layout option').evaluateAll((os) => os.map((o) => o.value)), ['frame', 'docs', 'photo', 'announcement', 'stats']);
-    for (const n of [1, 2, 3, 4]) {
-      assert.equal(await p.locator(`[name=statLabel${n}]`).isVisible(), false, `statLabel${n} hidden`);
-      assert.equal(await p.locator(`[name=statValue${n}]`).isVisible(), false, `statValue${n} hidden`);
-    }
-    await p.selectOption('#layout', 'stats');
-    await p.waitForSelector('#story[data-layout="stats"]');
-    for (const n of [1, 2, 3, 4]) {
-      assert.equal(await p.locator(`[name=statLabel${n}]`).isVisible(), true, `statLabel${n} shown`);
-      assert.equal(await p.locator(`[name=statValue${n}]`).isVisible(), true, `statValue${n} shown`);
-    }
-    assert.equal(await p.locator('#story .tile').count(), 3, 'three prefilled sample rows');
-    await p.fill('[name=statLabel4]', 'Sesi');
-    await p.fill('[name=statValue4]', '12');
-    await p.waitForFunction(() => document.querySelectorAll('#story .tile').length === 4);
-    await p.fill('[name=statValue1]', '');
-    await p.waitForFunction(() => document.querySelectorAll('#story .tile').length === 3);
-    await p.selectOption('#layout', 'announcement');
-    await p.waitForSelector('#story[data-layout="announcement"]');
-    assert.equal(await p.locator('[name=statValue1]').isVisible(), false);
+    assert.deepEqual(await p.locator('#layout option').evaluateAll((os) => os.map((o) => [o.value, o.textContent])), [['frame', 'Live Report'], ['docs', 'Dokumentasi (1 to 3 photos)']]);
+    assert.equal(await p.locator('#stats-fields').count(), 0, 'no stats inputs');
+    await p.selectOption('#layout', 'docs');
+    await p.waitForSelector('#story[data-docs="true"] .doc-photos');
+    await p.selectOption('#layout', 'frame');
+    await p.waitForSelector('#story[data-layout="frame"] .hero-title');
+    assert.equal(await p.locator('#story .doc-photos').count(), 0);
   });
 });
 
@@ -1444,13 +1262,10 @@ test('editor: exported glass keeps its blur (matches the on-screen look)', async
   await withEditor({}, async (p) => {
     await p.setInputFiles('[name=photo]', { name: 's.jpg', mimeType: 'image/jpeg', buffer: stripes });
     await p.waitForFunction(() => document.querySelector('#story .bg img')?.complete);
-    await p.selectOption('#layout', 'photo');
-    await p.waitForSelector('#story[data-layout="photo"] .glass.card');
-    await p.fill('[name=caption]', '');
-    await p.fill('[name=title]', 'Blur');
+    await p.waitForSelector('#story .glass.logos:not([hidden])');
     const { buf } = await exportViaButton(p);
     const b64 = buf.toString('base64');
-    // Mean horizontal pixel step in a strip behind the card padding vs a strip of plain photo.
+    // Mean horizontal pixel step in a strip of the logo pill vs a strip of plain photo.
     const result = await p.evaluate(async (b64) => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
@@ -1467,14 +1282,17 @@ test('editor: exported glass keeps its blur (matches the on-screen look)', async
         }
         return sum / n;
       };
-      const card = document.querySelector('#story .glass').getBoundingClientRect();
+      // the logo pill is the only glass: its padding left of the first chip, against a plain strip of the photo
+      const pill = document.querySelector('#story .glass.logos').getBoundingClientRect();
       const story = document.getElementById('story').getBoundingClientRect();
       const k = 1080 / story.width;
-      const bottom = (card.bottom - story.top) * k;
-      return { sharp: step(1700, 1740, 100, 980), glass: step(Math.round(bottom - 40), Math.round(bottom - 12), 100, 980) };
+      const left = Math.round((pill.left - story.left) * k);
+      const top = Math.round((pill.top - story.top) * k);
+      const h = Math.round(pill.height * k);
+      return { sharp: step(1000, 1040, 100, 980), glass: step(top + 24, top + h - 24, left + 4, left + 13) };
     }, b64);
     assert.ok(result.sharp > 6, `photo strip is sharp: ${JSON.stringify(result)}`);
-    assert.ok(result.glass < result.sharp / 4, `glass strip is blurred in the PNG: ${JSON.stringify(result)}`);
+    assert.ok(result.glass < result.sharp / 4, `the pill is blurred in the PNG: ${JSON.stringify(result)}`);
   });
 });
 
@@ -1621,7 +1439,7 @@ test('export: emptying every field while a photo export is in flight still clean
     ]);
     await p.click('#download');
     await p.waitForSelector('body > div[aria-hidden="true"]', { state: 'attached' });
-    for (const name of ['program', 'title', 'caption', 'location', 'time', 'dayNo', 'dateText']) await p.fill(`[name=${name}]`, '');
+    for (const name of ['title', 'caption', 'location', 'time', 'dayNo']) await p.fill(`[name=${name}]`, '');
     await p.setInputFiles('[name=photo]', []);
     assert.ok(['download', 'error'].includes(await outcome));
     await p.waitForFunction(() => !document.querySelector('#download').disabled);
@@ -1646,51 +1464,6 @@ test('export: every web font, including the SVG-only script font, is embedded in
       assert.match(css, new RegExp(`font-family:\\s*["']?${family}`), `${family} is embedded`);
     }
     assert.match(css, /data:(application\/font-woff|font\/woff2)/, 'font files are inlined as data URLs');
-  });
-});
-
-test('export: clamped text is ellipsized in the copy handed to html-to-image', async () => {
-  const W = 'Wawancara Warga Mengenai Pembangunan Jembatan Gantung Wilayah ';
-  const longTitle = W.repeat(4).slice(0, 200);
-  await withEditor({}, async (p) => {
-    await p.selectOption('#layout', 'photo');
-    await p.evaluate(() => {
-      window.__captured = null;
-      // 1x1 transparent PNG: only the DOM given to the library matters here
-      const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-      window.htmlToImage.toPng = async (node) => {
-        const out = {};
-        for (const sel of ['.title', '.caption']) {
-          const el = node.querySelector(sel);
-          if (!el) continue;
-          const cs = getComputedStyle(el);
-          out[sel] = { text: el.textContent, h: el.getBoundingClientRect().height, lh: Number.parseFloat(cs.lineHeight), lines: Number.parseInt(getComputedStyle(document.querySelector('#story ' + sel)).webkitLineClamp, 10), display: cs.display };
-        }
-        window.__captured = out;
-        return PIXEL;
-      };
-    });
-    // short copy: untouched
-    await p.click('#download');
-    await p.waitForFunction(() => window.__captured && !document.querySelector('#download').disabled);
-    let cap = await p.evaluate(() => window.__captured);
-    assert.equal(cap['.title'].text, await p.locator('#story .title').textContent());
-    assert.doesNotMatch(cap['.title'].text, /\u2026/);
-
-    await p.selectOption('#layout', 'announcement');
-    await p.fill('[name=title]', longTitle);
-    await p.fill('[name=caption]', 'Keterangan panjang '.repeat(30).slice(0, 400));
-    await p.evaluate(() => { window.__captured = null; });
-    await p.click('#download');
-    await p.waitForFunction(() => window.__captured && !document.querySelector('#download').disabled);
-    cap = await p.evaluate(() => window.__captured);
-    for (const sel of ['.title', '.caption']) {
-      const c = cap[sel];
-      assert.match(c.text, /\u2026$/, `${sel} ends with an ellipsis`);
-      assert.ok(c.h <= c.lines * c.lh + 1, `${sel} fits its ${c.lines} lines: ${JSON.stringify(c)}`);
-      assert.ok(c.h >= c.lines * c.lh - 1, `${sel} uses all ${c.lines} lines: ${JSON.stringify(c)}`);
-      assert.equal(c.display, 'block', 'clamp no longer depends on display:-webkit-box');
-    }
   });
 });
 
@@ -1762,8 +1535,8 @@ test('video: a clip plays behind the Frame layout and keeps playing while you ty
     assert.equal(after.paused, false, 'typing does not leave the clip paused');
     assert.ok(after.t !== t1, `the clip kept moving while typing (${t1} -> ${after.t})`);
     // another layout shows no clip; coming back brings it back, not a new one
-    await p.selectOption('#layout', 'announcement');
-    assert.equal(await p.locator('#download-video').isVisible(), false, 'no video button outside Frame');
+    await p.selectOption('#layout', 'docs');
+    assert.equal(await p.locator('#download-video').isVisible(), false, 'no video button in Dokumentasi');
     assert.equal(await p.locator('#download').textContent(), 'Download PNG');
     await p.selectOption('#layout', 'frame');
     await p.waitForSelector('#story .bg video');
@@ -2352,10 +2125,10 @@ test('docs editor: the Documentation option sits after Frame, and choosing it sw
     assert.equal(await p.locator('#download').textContent(), 'Download PNG');
     assert.equal(await p.locator('#download-video').isVisible(), false);
     assert.equal(await p.locator('#intro-video-label').isVisible(), false);
-    await p.selectOption('#layout', 'photo');
+    await p.selectOption('#layout', 'frame');
     assert.equal(await p.locator('#photo-field').isVisible(), true);
     assert.equal(await p.locator('#photos-field').isVisible(), false);
-    assert.equal(await p.locator('#replay-intro').isVisible(), false);
+    assert.equal(await p.locator('#replay-intro').isVisible(), true, 'both layouts have an entrance to replay');
   });
 });
 
@@ -2803,7 +2576,7 @@ test('docs editor: the photos-input messages go away when the layout leaves Docu
     await p.selectOption('#layout', 'docs');
     await p.setInputFiles('[name=photos]', [...files, { name: 'klip.webm', mimeType: 'video/webm', buffer: Buffer.from('x') }]);
     await p.waitForFunction(() => document.querySelector('#notice')?.hidden === false && document.querySelector('#error')?.hidden === false);
-    for (const layout of ['frame', 'photo', 'announcement', 'stats']) {
+    for (const layout of ['frame']) {
       await p.selectOption('#layout', 'docs');
       await p.selectOption('#layout', layout);
       assert.equal(await p.locator('#notice').isVisible(), false, `notice gone on ${layout}`);
@@ -2817,7 +2590,8 @@ test('docs editor: the photos-input messages go away when the layout leaves Docu
     await p.selectOption('#layout', 'frame');
     await p.setInputFiles('[name=photo]', { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('this is not a jpeg at all') });
     await p.waitForFunction(() => document.getElementById('error')?.hidden === false);
-    await p.selectOption('#layout', 'photo');
+    await p.selectOption('#layout', 'docs');
+    await p.selectOption('#layout', 'frame');
     assert.equal(await p.locator('#error').textContent(), 'That photo could not be read. Try a JPEG or PNG.');
     assert.equal(await p.locator('#error').isVisible(), true);
   });
